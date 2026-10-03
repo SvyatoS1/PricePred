@@ -1,0 +1,25 @@
+<span class="badge @Css" title="@Uk.Status(Status)"><span aria-hidden="true">@Icon</span> @Uk.Status(Status)</span>
+
+@code {
+    [Parameter, EditorRequired] public RecommendationStatus Status { get; set; }
+
+    // The icon and the label carry the meaning; color is only a reinforcement.
+    private string Icon => Status switch
+    {
+        RecommendationStatus.PendingReview => "◔",
+        RecommendationStatus.SystemAdjusted => "⚙",
+        RecommendationStatus.Confirmed => "✓",
+        RecommendationStatus.ManuallyAdjusted => "✎",
+        RecommendationStatus.Superseded => "↺",
+        _ => "•",
+    };
+
+    private string Css => Status switch
+    {
+        RecommendationStatus.PendingReview => "pending",
+        RecommendationStatus.SystemAdjusted => "adjusted",
+        RecommendationStatus.Confirmed => "done",
+        RecommendationStatus.ManuallyAdjusted => "done",
+        _ => "muted-badge",
+    };
+}

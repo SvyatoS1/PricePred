@@ -1,0 +1,48 @@
+using Hangfire;
+using Microsoft.Extensions.Logging;
+using PricePred.Application.Common.Interfaces;
+using PricePred.Application.Pricing;
+
+namespace PricePred.Infrastructure.Jobs;
+
+/// <summary>
+/// Hangfire entry point for the nightly recalculation (registered as <see cref="RecurringJobId"/> at startup).
+/// Thin by design: the logic lives in <see cref="RecalculateAllPricesUseCase"/>; this class adds logging,
+/// the "everything failed" alarm, and the dashboard notification.
+/// </summary>
+[DisableConcurrentExecution(timeoutInSeconds: 60 * 60)]
+[AutomaticRetry(Attempts = 1)]
+public sealed class PriceRecalculationJob(
+    RecalculateAllPricesUseCase useCase, IRecalculationNotifier notifier, ILogger<PriceRecalculationJob> logger)
+{
+    public const string RecurringJobId = "daily-price-recalculation";
+
+    public async Task RunAsync(CancellationToken ct = default)
+    {
+        var result = await useCase.ExecuteAsync(ct);
+
+        logger.LogInformation(
+            "Price recalculation finished in {Duration}: {Generated}/{Total} generated, {FellBack} kept last known good, {Failed} failed",
+            result.Duration, result.Generated, result.Total, result.FellBack, result.Failed);
+        foreach (var failure in result.Failures.Take(20))
+            logger.LogWarning("Product {ProductId} failed ({Fallback}): {Error}", failure.ProductId,
+                failure.FellBackToLastKnownGood ? "kept last known good" : "no previous recommendation", failure.Error);
+
+        if (result.IsTotalFailure)
+        {
+            // Surface systemic faults (e.g. model file missing) as a failed job instead of a silent "success".
+            throw new InvalidOperationException(
+                $"Price recalculation produced nothing for {result.Total} products. First error: {result.Failures.FirstOrDefault()?.Error}");
+        }
+
+        try
+        {
+            await notifier.NotifyCompletedAsync(result.Generated, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Recommendations are already saved; a failed push must not fail (and retry) the whole job.
+            logger.LogWarning(ex, "Could not notify dashboards about the completed recalculation");
+        }
+    }
+}

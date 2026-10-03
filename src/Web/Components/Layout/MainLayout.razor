@@ -1,0 +1,22 @@
+@inherits LayoutComponentBase
+
+<div class="app">
+    <a class="skip" href="#content">Перейти до вмісту</a>
+    <header class="topbar">
+        <a class="brand" href="/">Система динамічного ціноутворення</a>
+        <AuthorizeView>
+            <Authorized>
+                <div class="user">
+                    <span class="muted">@context.User.Identity?.Name</span>
+                    <form method="post" action="/auth/logout">
+                        <AntiforgeryToken />
+                        <button type="submit" class="btn link">Вийти</button>
+                    </form>
+                </div>
+            </Authorized>
+        </AuthorizeView>
+    </header>
+    <main id="content">
+        @Body
+    </main>
+</div>

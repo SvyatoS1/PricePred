@@ -1,0 +1,6 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Application depends only on Domain and pure BCL. No EF Core / ASP.NET / third-party packages. -->
+  <ItemGroup>
+    <ProjectReference Include="..\Domain\PricePred.Domain.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,9 @@
+﻿**/bin/
+**/obj/
+.git/
+.vs/
+.venv/
+data/
+ml/
+tests/
+*.md

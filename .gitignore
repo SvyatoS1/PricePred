@@ -399,3 +399,21 @@ FodyWeavers.xsd
 
 # JetBrains Rider
 *.sln.iml
+
+# --- PricePred ---
+# Olist dataset is downloaded from Kaggle, never committed
+/data/
+/ml/data/raw/
+/ml/data/processed/
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+# Local secrets / env
+.env
+
+ml/models/*.pkl
+
+.venv*/

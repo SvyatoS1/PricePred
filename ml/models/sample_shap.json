@@ -1,0 +1,22 @@
+{
+  "product_id": "7c68e7297c7df2535c9f0dcd61007f64",
+  "features": {
+    "price": 9.899999618530273,
+    "competitor_price": 10.404999732971191,
+    "seasonality": 1.092057466506958,
+    "stock_level": 6.0,
+    "category_encoded": 33.0,
+    "historical_avg_price": 9.899999618530273,
+    "historical_avg_demand": 1.0
+  },
+  "shap_values": {
+    "price": 0.3056478272444557,
+    "competitor_price": 0.31332020599357496,
+    "seasonality": 1.0644645121038692,
+    "stock_level": 0.04972570926521109,
+    "category_encoded": 0.06971397430652074,
+    "historical_avg_price": 0.38642581028476963,
+    "historical_avg_demand": -0.016145562731235963
+  },
+  "base_value": 2.307532556078271
+}

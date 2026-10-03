@@ -1,0 +1,28 @@
+@if (Info is { IsFeasible: false })
+{
+    <div class="banner warn" role="status">
+        <span class="banner-icon" aria-hidden="true">⚠</span>
+        <div>
+            <strong>Правила товару суперечать одне одному.</strong>
+            Мінімальна маржа, максимальна зміна ціни та діапазон цін не можуть виконуватися одночасно, тому застосовано
+            мінімально допустиму за маржею ціну. Перегляньте налаштування товару.
+        </div>
+    </div>
+}
+else if (Info is { IsBinding: true, Bound: { } bound })
+{
+    <div class="banner info" role="status">
+        <span class="banner-icon" aria-hidden="true">ⓘ</span>
+        <div>
+            <strong>@Uk.BindingMessage(bound)</strong>
+            @if (Info.LowerBound is { } lo && Info.UpperBound is { } hi)
+            {
+                <span class="muted"> Допустимий діапазон: від @Uk.Price(lo) до @Uk.Price(hi).</span>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public ConstraintInfo? Info { get; set; }
+}

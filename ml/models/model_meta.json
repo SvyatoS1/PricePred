@@ -1,0 +1,86 @@
+{
+  "model_version": "rf-v2-d2566a7c",
+  "feature_schema_version": 2,
+  "feature_names": [
+    "price",
+    "competitor_price",
+    "seasonality",
+    "stock_level",
+    "category_encoded",
+    "historical_avg_price",
+    "historical_avg_demand"
+  ],
+  "onnx_input_name": "float_input",
+  "target": "units sold per product per calendar month",
+  "trained_at": "2026-10-03T15:18:08+00:00",
+  "split": {
+    "type": "temporal",
+    "train_fraction": 0.7,
+    "test_starts": "2018-01-01",
+    "n_train": 9778,
+    "n_test": 9342
+  },
+  "seasonality_by_month": {
+    "1": 1.0920574416829525,
+    "2": 0.9715145242014277,
+    "3": 1.1236305309833101,
+    "4": 0.8472592626265569,
+    "5": 1.0189048098870426,
+    "6": 0.9362496781717803,
+    "7": 1.0224075113010924,
+    "8": 0.9377147726543582,
+    "9": 0.865295538575716,
+    "10": 0.9125820610096319,
+    "11": 1.2952511037834453,
+    "12": 0.9771327651226861
+  },
+  "metrics": {
+    "random_forest": {
+      "mae": 2.3096063790356562,
+      "rmse": 4.477327836798005,
+      "mape_pct_nonzero": 73.86645707098421,
+      "wape_pct": 78.26873723274605,
+      "r2": 0.29711013975699807,
+      "n": 9342,
+      "n_nonzero": 6930
+    },
+    "baseline_train_mean": {
+      "mae": 2.560217978055237,
+      "rmse": 5.3796305039132015,
+      "mape_pct_nonzero": 69.18146200116722,
+      "wape_pct": 86.76154950118628,
+      "r2": -0.014739071510060597,
+      "n": 9342,
+      "n_nonzero": 6930
+    }
+  },
+  "price_response": {
+    "products": 1650,
+    "optimum_at_upper_edge_pct": 94.24242424242424,
+    "optimum_at_lower_edge_pct": 0.0,
+    "optimum_interior_pct": 5.757575757575758,
+    "negative_elasticity_pct": 52.18181818181819,
+    "median_elasticity": -0.015340894579234722
+  },
+  "history_months": 3,
+  "hyperparameters": {
+    "n_estimators": 300,
+    "min_samples_leaf": 10,
+    "max_features": 0.6,
+    "n_jobs": -1,
+    "random_state": 42
+  },
+  "versions": {
+    "python": "3.12.10",
+    "scikit_learn": "1.5.2"
+  },
+  "feature_importances": {
+    "price": 0.04591593400557861,
+    "competitor_price": 0.05557533102262825,
+    "seasonality": 0.046620114824817475,
+    "stock_level": 0.200971830879389,
+    "category_encoded": 0.054675371520465935,
+    "historical_avg_price": 0.051358741385123884,
+    "historical_avg_demand": 0.5448826763619967
+  }
+}

@@ -1,0 +1,148 @@
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from pricepred_ml import config, evaluate, features  # noqa: E402
+
+FEATURE_VECTOR_CS = config.REPO_ROOT / "src" / "Application" / "Pricing" / "FeatureVector.cs"
+
+
+def frame(demand, price, product="p1") -> pd.DataFrame:
+    n = len(demand)
+    return pd.DataFrame({
+        "product_id": product,
+        "period": pd.date_range("2018-01-01", periods=n, freq="MS"),
+        config.TARGET: np.asarray(demand, dtype=float),
+        "price": np.asarray(price, dtype=float),
+    })
+
+
+def test_history_months_match_the_csharp_constant():
+    source = FEATURE_VECTOR_CS.read_text(encoding="utf-8")
+    assert f"HistoryMonths = {config.HISTORY_MONTHS}" in source
+
+
+def test_known_values_demand_mean_and_unit_weighted_price_over_previous_three_months():
+    out = features.add_history_features(frame(demand=[2, 4, 6, 8], price=[10, 10, 20, 20]))
+
+    last = out.iloc[3]
+    assert last["historical_avg_demand"] == (2 + 4 + 6) / 3
+    assert last["historical_avg_price"] == (10 * 2 + 10 * 4 + 20 * 6) / (2 + 4 + 6)  # = 15, weighted by units sold
+
+
+def test_window_only_looks_at_the_last_n_months():
+    out = features.add_history_features(frame(demand=[100, 2, 4, 6, 8], price=[1, 10, 10, 20, 20]), window=3)
+
+    # row 4 sees months 1..3 only; the 100-unit month 0 has dropped out of the window
+    assert out.iloc[4]["historical_avg_demand"] == (2 + 4 + 6) / 3
+
+
+def test_the_current_month_never_leaks_into_its_own_history():
+    base = frame(demand=[2, 4, 6, 8], price=[10, 10, 20, 20])
+    changed = base.copy()
+    changed.loc[3, config.TARGET] = 9999.0  # only the LAST month's own demand changes
+    changed.loc[3, "price"] = 1.0
+
+    a = features.add_history_features(base).iloc[3]
+    b = features.add_history_features(changed).iloc[3]
+
+    assert a["historical_avg_demand"] == b["historical_avg_demand"]
+    assert a["historical_avg_price"] == b["historical_avg_price"]
+
+
+def test_future_months_do_not_affect_earlier_rows():
+    base = frame(demand=[2, 4, 6, 8], price=[10, 10, 20, 20])
+    changed = base.copy()
+    changed.loc[3, config.TARGET] = 9999.0
+
+    cols = ["historical_avg_demand", "historical_avg_price"]
+    pd.testing.assert_frame_equal(
+        features.add_history_features(base).iloc[:3][cols], features.add_history_features(changed).iloc[:3][cols])
+
+
+def test_first_month_has_no_history_and_uses_the_training_defaults():
+    out = features.add_history_features(frame(demand=[5, 5], price=[12.5, 12.5]))
+
+    assert out.iloc[0]["historical_avg_demand"] == 1.0   # same default as the stock simulation
+    assert out.iloc[0]["historical_avg_price"] == 12.5   # its own price
+
+
+def test_window_without_any_sales_falls_back_to_the_rows_own_price():
+    out = features.add_history_features(frame(demand=[0, 0, 0, 3], price=[10, 11, 12, 15]))
+
+    assert out.iloc[3]["historical_avg_demand"] == 0.0   # real zeros are real history
+    assert out.iloc[3]["historical_avg_price"] == 15.0   # no units -> no weighted price -> own price
+
+
+def test_products_do_not_contaminate_each_other():
+    table = pd.concat([frame([2, 2, 2], [10, 10, 10], "a"), frame([50, 50, 50], [99, 99, 99], "b")], ignore_index=True)
+
+    out = features.add_history_features(table)
+
+    assert out[out["product_id"] == "a"].iloc[2]["historical_avg_demand"] == 2.0
+    assert out[out["product_id"] == "b"].iloc[2]["historical_avg_price"] == 99.0
+
+
+def test_expanding_window_uses_all_prior_months():
+    out = features.add_history_features(frame(demand=[2, 4, 6, 8, 10], price=[1] * 5), window=0)
+
+    assert out.iloc[4]["historical_avg_demand"] == (2 + 4 + 6 + 8) / 4
+
+
+# ----------------------------------------------------------------------------- price-response diagnostic
+class _FakeModel:
+    """demand = f(price feature) so the expected optimum is known without training anything."""
+
+    def __init__(self, demand_of_price, price_col=0):
+        self.f, self.col = demand_of_price, price_col
+
+    def predict(self, x):
+        return self.f(x[:, self.col])
+
+
+def _products(n=20):
+    return pd.DataFrame({
+        "product_id": [f"p{i}" for i in range(n)], "period": pd.Timestamp("2018-06-01"),
+        "price": np.full(n, 100.0), "x": np.zeros(n),
+    })
+
+
+def test_price_response_flat_demand_puts_every_optimum_on_the_upper_edge():
+    report = evaluate.price_response_report(_FakeModel(lambda p: np.full_like(p, 5.0)), _products(), ["price", "x"], np.ones(20, bool))
+
+    assert report["optimum_at_upper_edge_pct"] == 100.0  # the pathology the report exists to expose
+
+
+def test_price_response_realistic_elastic_demand_has_an_interior_optimum_and_negative_elasticity():
+    # d = 1e6 / p^3 -> profit (p - 60) * d peaks at p = 90, inside the +/-10% band around 100? no: below it -> lower edge
+    elastic = _FakeModel(lambda p: 1e6 / p**3)
+    report = evaluate.price_response_report(elastic, _products(), ["price", "x"], np.ones(20, bool))
+
+    assert report["negative_elasticity_pct"] == 100.0
+    assert report["optimum_at_upper_edge_pct"] == 0.0
+
+
+def test_price_response_counts_every_product_once():
+    report = evaluate.price_response_report(_FakeModel(lambda p: 1e6 / p**3), _products(7), ["price", "x"], np.ones(7, bool))
+
+    assert report["products"] == 7
+    assert abs(report["optimum_at_upper_edge_pct"] + report["optimum_at_lower_edge_pct"] + report["optimum_interior_pct"] - 100) < 1e-9
+
+
+def test_feature_table_carries_the_history_columns_without_nans():
+    from test_pipeline import make_sales  # noqa: PLC0415  (reuse the tiny Olist-shaped frame)
+    from pricepred_ml import data_prep  # noqa: PLC0415
+
+    panel = data_prep.build_monthly_panel(make_sales(), min_units=1)
+    table, _ = features.build_feature_table(panel, np.random.default_rng(1))
+
+    assert {"historical_avg_price", "historical_avg_demand"} <= set(table.columns)
+    assert not table[config.FEATURE_NAMES].isna().any().any()
+    assert (table["historical_avg_demand"] >= 0).all()

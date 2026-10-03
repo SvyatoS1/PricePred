@@ -1,0 +1,57 @@
+<form class="price-editor" @onsubmit="SubmitAsync" @onsubmit:preventDefault>
+    <label for="@InputId">Власна ціна</label>
+    <div class="row">
+        <input id="@InputId" type="text" inputmode="decimal" autocomplete="off" class="input @(_error is not null && _touched ? "invalid" : "")"
+               value="@_text" @oninput="OnInput" disabled="@(Disabled || Busy)"
+               aria-invalid="@(_error is not null && _touched ? "true" : "false")" aria-describedby="@HintId" />
+        <button type="submit" class="btn" disabled="@(Disabled || Busy || _error is not null)">Застосувати власну ціну</button>
+    </div>
+    <p id="@HintId" class="hint @(_error is not null && _touched ? "error" : "muted")" aria-live="polite">
+        @if (_error is not null && _touched)
+        {
+            <span aria-hidden="true">✕ </span>@_error
+        }
+        else
+        {
+            @:Дозволений діапазон: від @Uk.Price(Lower) до @Uk.Price(Upper).
+        }
+    </p>
+    @if (!string.IsNullOrEmpty(ServerError))
+    {
+        <p class="hint error" role="alert"><span aria-hidden="true">✕ </span>@ServerError</p>
+    }
+</form>
+
+@code {
+    private readonly string InputId = "price-input-" + Guid.NewGuid().ToString("N")[..6];
+    private readonly string HintId = "price-hint-" + Guid.NewGuid().ToString("N")[..6];
+    private string _text = "";
+    private string? _error = "Введіть ціну.";
+    private bool _touched;
+    private decimal _price;
+
+    /// <summary>Lowest and highest price the product's rules allow right now (client-side validation).</summary>
+    [Parameter, EditorRequired] public decimal Lower { get; set; }
+    [Parameter, EditorRequired] public decimal Upper { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public bool Busy { get; set; }
+
+    /// <summary>The server's own rejection (it re-validates everything), shown under the field.</summary>
+    [Parameter] public string? ServerError { get; set; }
+
+    [Parameter] public EventCallback<decimal> OnSubmit { get; set; }
+
+    private void OnInput(ChangeEventArgs e)
+    {
+        _text = e.Value?.ToString() ?? "";
+        _touched = true;
+        _error = PriceInput.Validate(_text, Lower, Upper, out _price);
+    }
+
+    private async Task SubmitAsync()
+    {
+        _touched = true;
+        _error = PriceInput.Validate(_text, Lower, Upper, out _price);
+        if (_error is null) await OnSubmit.InvokeAsync(_price);
+    }
+}

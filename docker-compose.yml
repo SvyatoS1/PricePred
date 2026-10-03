@@ -1,0 +1,58 @@
+services:
+  db:
+    # Pinned: a floating tag can leave an old on-disk extension version behind a newer image.
+    image: timescale/timescaledb:2.30.2-pg16
+    environment:
+      POSTGRES_DB: pricepred
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      PRICEPRED_APP_PASSWORD: ${PRICEPRED_APP_PASSWORD:?set PRICEPRED_APP_PASSWORD in .env}
+    ports:
+      # Localhost only: the database is not meant to be reachable from the network.
+      - "127.0.0.1:${DB_HOST_PORT:-5433}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d pricepred"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # One-shot: the ONLY service that holds the owner (superuser) credentials. It applies EF migrations and exits.
+  migrate:
+    build: .
+    image: pricepred-web:local
+    command: ["--migrate"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      # AddInfrastructure requires a runtime connection string even though --migrate never uses it.
+      ConnectionStrings__Default: Host=db;Database=pricepred;Username=pricepred_app;Password=${PRICEPRED_APP_PASSWORD}
+      ConnectionStrings__Migrations: Host=db;Database=pricepred;Username=postgres;Password=${POSTGRES_PASSWORD}
+    restart: "no"
+
+  app:
+    build: .
+    image: pricepred-web:local
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      # Least-privilege runtime role only: no owner credentials in the web process.
+      ConnectionStrings__Default: Host=db;Database=pricepred;Username=pricepred_app;Password=${PRICEPRED_APP_PASSWORD}
+      Database__ApplyMigrationsOnStartup: "false"
+      Ml__ModelDirectory: /models
+      DataProtection__KeysPath: /keys
+    volumes:
+      - ./ml/models:/models:ro
+      - dpkeys:/keys
+    ports:
+      - "8080:8080"
+
+volumes:
+  pgdata:
+  dpkeys:

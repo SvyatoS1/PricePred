@@ -1,0 +1,221 @@
+@page "/"
+@attribute [Authorize(Roles = "PricingManager,Administrator")]
+@implements IDisposable
+@inject IDashboardService Dashboard
+@inject RecalculationEvents Events
+@inject PersistentComponentState ApplicationState
+
+<PageTitle>Рекомендації щодо цін</PageTitle>
+
+<h1>Рекомендації щодо цін</h1>
+
+@if (_liveNotice is not null)
+{
+    <p class="banner info" role="status"><span class="banner-icon" aria-hidden="true">ⓘ</span>@_liveNotice</p>
+}
+
+<form class="filters" @onsubmit="ApplyAsync" @onsubmit:preventDefault>
+    <div class="field">
+        <label for="search">Пошук за назвою</label>
+        <input id="search" class="input" type="search" autocomplete="off" @bind="_search" @bind:event="onchange" />
+    </div>
+    <div class="field">
+        <label for="category">Категорія</label>
+        <select id="category" class="input" @bind="_category" @bind:after="ApplyAsync">
+            <option value="">Усі категорії</option>
+            @foreach (var c in _categories)
+            {
+                <option value="@c">@c</option>
+            }
+        </select>
+    </div>
+    <div class="field">
+        <label for="sort">Сортування</label>
+        <select id="sort" class="input" @bind="_sort" @bind:after="ApplyAsync">
+            <option value="@PendingSort.LargestChange">Найбільша зміна ціни</option>
+            <option value="@PendingSort.Name">За назвою</option>
+            <option value="@PendingSort.Newest">Спочатку нові</option>
+        </select>
+    </div>
+    <label class="check"><input type="checkbox" @bind="_bindingOnly" @bind:after="ApplyAsync" /> Лише ті, що обмежені політикою цін</label>
+    <button type="submit" class="btn">Застосувати</button>
+</form>
+
+<div class="split">
+    <section class="list" aria-label="Список рекомендацій">
+        @if (_loadError is not null)
+        {
+            <p class="banner error" role="alert"><span class="banner-icon" aria-hidden="true">✕</span>@_loadError</p>
+        }
+        <p class="count" aria-live="polite">@(_loading ? "Завантаження…" : $"Знайдено: {_page?.Total ?? 0}")</p>
+
+        @if (_page is { Items.Count: > 0 })
+        {
+            <div class="table-wrap">
+                <table class="data selectable">
+                    <thead>
+                        <tr>
+                            <th>Товар</th>
+                            <th class="num">Поточна ціна</th>
+                            <th class="num">Рекомендована</th>
+                            <th class="num">Зміна</th>
+                            <th>Статус</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in _page.Items)
+                        {
+                            <tr class="@(item.ProductId == _selected ? "selected" : "")" @onclick="() => Select(item.ProductId)" @key="item.RecommendationId">
+                                <td>
+                                    <button type="button" class="rowbtn" @onclick="() => Select(item.ProductId)" @onclick:stopPropagation
+                                            aria-pressed="@(item.ProductId == _selected ? "true" : "false")">@item.ProductName</button>
+                                    <div class="muted small">@item.Category</div>
+                                </td>
+                                <td class="num">@Uk.Price(item.CurrentPrice)</td>
+                                <td class="num strong">@Uk.Price(item.RecommendedPrice)</td>
+                                <td class="num">@Uk.Percent(item.ChangeFraction)</td>
+                                <td class="status-cell">
+                                    <StatusBadge Status="item.Status" />
+                                    @if (item.ConstraintBound is { } bound)
+                                    {
+                                        <span class="badge limit" title="@Uk.BindingMessage(bound)">
+                                            <span aria-hidden="true">@(bound == PriceBound.Upper ? "▲" : "▼")</span> @(bound == PriceBound.Upper ? "верхня межа" : "нижня межа")
+                                        </span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else if (!_loading && _loadError is null)
+        {
+            <p class="muted">Немає рекомендацій, що очікують перегляду.</p>
+        }
+
+        @if (_page is { Total: > 0 })
+        {
+            @* Rendered independently of the rows: after the last row of a page is decided the page can be empty while pages remain. *@
+            <nav class="pager" aria-label="Сторінки">
+                <button type="button" class="btn" @onclick="() => GoToAsync(_pageNumber - 1)" disabled="@(_pageNumber <= 1)">‹ Назад</button>
+                <span>Сторінка @_page.Page з @Math.Max(_page.TotalPages, 1)</span>
+                <button type="button" class="btn" @onclick="() => GoToAsync(_pageNumber + 1)" disabled="@(_pageNumber >= _page.TotalPages)">Далі ›</button>
+            </nav>
+        }
+    </section>
+
+    <aside class="side" aria-label="Деталі рекомендації">
+        @if (_selected is { } productId)
+        {
+            <RecommendationDetail @key="productId" ProductId="productId" Version="_version" OnDecided="RefreshAfterDecisionAsync" />
+        }
+        else
+        {
+            <p class="muted">Виберіть товар у списку, щоб побачити пояснення рекомендації та підтвердити або змінити ціну.</p>
+        }
+    </aside>
+</div>
+
+@code {
+    private PagedResult<PendingRecommendationItem>? _page;
+    private IReadOnlyList<string> _categories = Array.Empty<string>();
+    private string _search = "";
+    private string _category = "";
+    private PendingSort _sort = PendingSort.LargestChange;
+    private bool _bindingOnly;
+    private int _pageNumber = 1;
+    private bool _loading = true;
+    private string? _loadError;
+    private string? _liveNotice;
+    private Guid? _selected;
+    private int _version;
+    private IDisposable? _subscription;
+    private PersistingComponentStateSubscription _persisting;
+
+    /// <summary>What the server-rendered page already fetched; handed to the interactive instance so it neither re-queries nor flickers.</summary>
+    private sealed record Prerendered(PagedResult<PendingRecommendationItem>? Page, IReadOnlyList<string> Categories);
+
+    protected override async Task OnInitializedAsync()
+    {
+        _subscription = Events.Subscribe(OnRecalculatedAsync);
+        _persisting = ApplicationState.RegisterOnPersisting(() =>
+        {
+            ApplicationState.PersistAsJson("queue", new Prerendered(_page, _categories));
+            return Task.CompletedTask;
+        });
+
+        if (ApplicationState.TryTakeFromJson<Prerendered>("queue", out var restored) && restored?.Page is not null)
+        {
+            _page = restored.Page;
+            _categories = restored.Categories;
+            _loading = false;
+            return;
+        }
+
+        try
+        {
+            _categories = await Dashboard.GetCategoriesAsync();
+        }
+        catch (Exception)
+        {
+            _categories = Array.Empty<string>();   // the filter is a convenience; the queue itself still loads (and reports its own errors)
+        }
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        try
+        {
+            _page = await Dashboard.GetPendingAsync(new PendingQuery(_search, _category, _bindingOnly, _sort, _pageNumber));
+            if (_page.Items.Count == 0 && _page.Total > 0 && _pageNumber > 1)
+            {
+                // The page we were on emptied out (its last row was decided, or a recalculation shrank the list): step back.
+                _pageNumber = Math.Max(1, _page.TotalPages);
+                _page = await Dashboard.GetPendingAsync(new PendingQuery(_search, _category, _bindingOnly, _sort, _pageNumber));
+            }
+            _loadError = null;
+        }
+        catch (Exception)
+        {
+            _loadError = "Не вдалося завантажити рекомендації. Спробуйте оновити сторінку.";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task ApplyAsync()
+    {
+        _pageNumber = 1;
+        await LoadAsync();
+    }
+
+    private async Task GoToAsync(int page)
+    {
+        _pageNumber = Math.Max(1, page);
+        await LoadAsync();
+    }
+
+    private void Select(Guid productId) => _selected = productId;
+
+    private async Task RefreshAfterDecisionAsync() => await LoadAsync();
+
+    /// <summary>A recalculation finished: refresh the queue (and the open detail) without a page reload.</summary>
+    private Task OnRecalculatedAsync(int count) => InvokeAsync(async () =>
+    {
+        _liveNotice = $"Перерахунок завершено: оновлено рекомендацій — {count}. Список оновлено.";
+        _version++;
+        await LoadAsync();
+        StateHasChanged();
+    });
+
+    public void Dispose()
+    {
+        _subscription?.Dispose();
+        _persisting.Dispose();
+    }
+}
