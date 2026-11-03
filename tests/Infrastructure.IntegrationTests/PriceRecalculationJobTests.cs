@@ -1,7 +1,9 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
+using NSubstitute.ExceptionExtensions;
 using PricePred.Application.Common.Interfaces;
 using PricePred.Application.Common.Models;
+using PricePred.Application.Dynamics;
 using PricePred.Application.Pricing;
 using PricePred.Domain.Entities;
 using PricePred.Infrastructure.Jobs;
@@ -12,13 +14,18 @@ public class PriceRecalculationJobTests
 {
     private readonly IRecommendationGenerator _generator = Substitute.For<IRecommendationGenerator>();
     private readonly IRecalculationNotifier _notifier = Substitute.For<IRecalculationNotifier>();
+    private readonly IProductRepository _productRepo = Substitute.For<IProductRepository>();
+    private readonly IDynamicsClient _dynamics = Substitute.For<IDynamicsClient>();
+    private readonly IDynamicsSyncRunRepository _runs = Substitute.For<IDynamicsSyncRunRepository>();
 
     private PriceRecalculationJob Job(int productCount)
     {
         var products = Enumerable.Range(0, productCount)
             .Select(_ => new Product { Id = Guid.NewGuid(), CurrentPrice = 10m }).ToList();
-        var productRepo = Substitute.For<IProductRepository>();
+        var productRepo = _productRepo;
         productRepo.GetActiveProductsAsync(Arg.Any<CancellationToken>()).Returns(products);
+        productRepo.GetLinkedPricesAsync(Arg.Any<CancellationToken>()).Returns(new[] { new LinkedProductPrice(Guid.NewGuid(), "1", 10m) });
+        _dynamics.GetActivePricesAsync(Arg.Any<IEnumerable<string>>()).Returns(Array.Empty<DynamicsPriceDto>());
         var signals = Substitute.For<IProductSignalsProvider>();
         signals.GetSignalsAsync(Arg.Any<IReadOnlyCollection<Product>>(), Arg.Any<DateOnly>(), Arg.Any<CancellationToken>())
             .Returns(new Dictionary<Guid, ProductSignals>());
@@ -27,7 +34,51 @@ public class PriceRecalculationJobTests
             .Returns(new Dictionary<Guid, PriceRecommendation>());
 
         var useCase = new RecalculateAllPricesUseCase(productRepo, signals, recs, _generator, TimeProvider.System, new RecalculationOptions());
-        return new PriceRecalculationJob(useCase, _notifier, NullLogger<PriceRecalculationJob>.Instance);
+        var import = new ImportDynamicsPricesUseCase(productRepo, _dynamics, _runs, TimeProvider.System, new DynamicsSyncOptions());
+        return new PriceRecalculationJob(useCase, import, _notifier, NullLogger<PriceRecalculationJob>.Instance);
+    }
+
+    [Fact]
+    public async Task Run_ImportsPricesFromDynamics_BeforeRecalculating()
+    {
+        _generator.Generate(Arg.Any<Product>(), Arg.Any<ProductSignals>(), Arg.Any<DateOnly>())
+            .Returns(call => new PriceRecommendation { Id = Guid.NewGuid(), ProductId = call.Arg<Product>().Id });
+
+        await Job(1).RunAsync();
+
+        Received.InOrder(() =>
+        {
+            _dynamics.GetActivePricesAsync(Arg.Any<IEnumerable<string>>());
+            _productRepo.GetActiveProductsAsync(Arg.Any<CancellationToken>());
+        });
+        await _runs.Received(1).AddAsync(Arg.Any<DynamicsSyncRun>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Run_DynamicsDown_StillRecalculatesWithTheLastKnownPrices()
+    {
+        var job = Job(2);
+        _dynamics.GetActivePricesAsync(Arg.Any<IEnumerable<string>>()).ThrowsAsync(new HttpRequestException("no route to host"));
+        _generator.Generate(Arg.Any<Product>(), Arg.Any<ProductSignals>(), Arg.Any<DateOnly>())
+            .Returns(call => new PriceRecommendation { Id = Guid.NewGuid(), ProductId = call.Arg<Product>().Id });
+
+        await job.RunAsync();
+
+        await _notifier.Received(1).NotifyCompletedAsync(2, Arg.Any<CancellationToken>());
+        await _runs.Received(1).AddAsync(Arg.Is<DynamicsSyncRun>(r => !r.Succeeded), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Run_EvenAnImportThatCannotRecordItsRun_DoesNotStopTheRecalculation()
+    {
+        var job = Job(1);
+        _runs.AddAsync(Arg.Any<DynamicsSyncRun>(), Arg.Any<CancellationToken>()).ThrowsAsync(new InvalidOperationException("db hiccup"));
+        _generator.Generate(Arg.Any<Product>(), Arg.Any<ProductSignals>(), Arg.Any<DateOnly>())
+            .Returns(call => new PriceRecommendation { Id = Guid.NewGuid(), ProductId = call.Arg<Product>().Id });
+
+        await job.RunAsync();
+
+        await _notifier.Received(1).NotifyCompletedAsync(1, Arg.Any<CancellationToken>());
     }
 
     [Fact]

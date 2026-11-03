@@ -23,4 +23,10 @@ public class Product
 
     /// <summary>Maximum allowed single-step price change as a fraction, e.g. 0.10.</summary>
     public decimal MaxPriceChangePercent { get; set; }
+
+    /// <summary>
+    /// Grows with every change of the rules above. Stops two administrators overwriting each other, and a price decision
+    /// from being saved on rules that changed after its guardrail check.
+    /// </summary>
+    public int RulesVersion { get; set; } = 1;
 }

@@ -3,4 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Domain\PricePred.Domain.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="PricePred.Application.UnitTests" />
+  </ItemGroup>
 </Project>

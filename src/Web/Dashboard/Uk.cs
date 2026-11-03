@@ -1,5 +1,6 @@
 using System.Globalization;
 using PricePred.Domain.Enums;
+using PricePred.Domain.ValueObjects;
 
 namespace PricePred.Web.Dashboard;
 
@@ -50,7 +51,54 @@ public static class Uk
         AuditSource.Model => "Модель",
         AuditSource.GuardrailSystem => "Система обмежень",
         AuditSource.Manager => "Менеджер",
+        AuditSource.Dynamics => "Dynamics 365",
         _ => source.ToString(),
+    };
+
+    public static string Role(UserRole role) => role switch
+    {
+        UserRole.Administrator => "Адміністратор",
+        UserRole.PricingManager => "Менеджер з ціноутворення",
+        _ => role.ToString(),
+    };
+
+    /// <summary>A money value as the rule editor shows it: keeps every stored decimal, so opening and saving never rounds anything.</summary>
+    public static string EditableAmount(decimal value) => value.ToString("0.00##", Culture);
+
+    /// <summary>A fraction (0.125) as the percent the rule editor shows (12,5).</summary>
+    public static string EditablePercent(decimal fraction) => (fraction * 100m).ToString("0.##", Culture);
+
+    public static string PercentValue(decimal fraction) => $"{EditablePercent(fraction)} %";
+
+    /// <summary>What a change of a product's rules changed, field by field, for the history.</summary>
+    public static IReadOnlyList<string> RuleDifferences(ProductRules before, ProductRules after)
+    {
+        var lines = new List<string>();
+        void Amount(string name, decimal old, decimal now)
+        {
+            if (old != now) lines.Add($"{name}: {EditableAmount(old)} → {EditableAmount(now)}");
+        }
+        void Fraction(string name, decimal old, decimal now)
+        {
+            if (old != now) lines.Add($"{name}: {PercentValue(old)} → {PercentValue(now)}");
+        }
+
+        Amount("Собівартість", before.Cost, after.Cost);
+        Amount("Мінімальна ціна", before.MinPrice, after.MinPrice);
+        Amount("Максимальна ціна", before.MaxPrice, after.MaxPrice);
+        Fraction("Мінімальна маржа", before.MinMarginThreshold, after.MinMarginThreshold);
+        Fraction("Максимальна зміна ціни", before.MaxPriceChangePercent, after.MaxPriceChangePercent);
+        if (before.IsActive != after.IsActive) lines.Add(after.IsActive ? "Товар активовано" : "Товар деактивовано");
+        return lines;
+    }
+
+    public static string PushStatus(PricePushStatus status) => status switch
+    {
+        PricePushStatus.Pending => "Очікує передачі",
+        PricePushStatus.Succeeded => "Передано",
+        PricePushStatus.Failed => "Помилка передачі",
+        PricePushStatus.Superseded => "Замінено новішою ціною",
+        _ => status.ToString(),
     };
 
     /// <summary>Human names for the model's features (see FeatureVector.Names); unknown names are shown as they are.</summary>

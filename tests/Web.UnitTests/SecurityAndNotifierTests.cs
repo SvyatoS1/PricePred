@@ -22,17 +22,20 @@ public class RevalidatingAuthenticationStateProviderTests
         _sut = new RevalidatingAuthenticationStateProvider(NullLoggerFactory.Instance, services.GetRequiredService<IServiceScopeFactory>());
     }
 
+    private static readonly Guid Stamp = Guid.NewGuid();
+
     private static ClaimsPrincipal Principal(Guid id, string role = "PricingManager") =>
         new(new ClaimsIdentity(new[]
         {
             new Claim(ClaimTypes.NameIdentifier, id.ToString()), new Claim(ClaimTypes.Role, role),
+            new Claim(AuthPrincipal.SecurityStampClaim, Stamp.ToString()),
         }, "test"));
 
     [Fact]
     public async Task AUserWhoStillExistsWithTheSameRole_StaysSignedIn()
     {
         var id = Guid.NewGuid();
-        _authenticator.IsStillValidAsync(id, UserRole.PricingManager, Arg.Any<CancellationToken>()).Returns(true);
+        _authenticator.IsStillValidAsync(id, UserRole.PricingManager, Stamp, Arg.Any<CancellationToken>()).Returns(true);
 
         Assert.True(await _sut.IsStillValidAsync(Principal(id), default));
     }
@@ -41,7 +44,7 @@ public class RevalidatingAuthenticationStateProviderTests
     public async Task ARemovedOrDemotedUser_IsSignedOutOfTheOpenCircuit()
     {
         var id = Guid.NewGuid();
-        _authenticator.IsStillValidAsync(id, UserRole.Administrator, Arg.Any<CancellationToken>()).Returns(false);
+        _authenticator.IsStillValidAsync(id, UserRole.Administrator, Stamp, Arg.Any<CancellationToken>()).Returns(false);
 
         Assert.False(await _sut.IsStillValidAsync(Principal(id, "Administrator"), default));
     }
@@ -55,10 +58,11 @@ public class RevalidatingAuthenticationStateProviderTests
         var principal = new ClaimsPrincipal(new ClaimsIdentity(new[]
         {
             new Claim(ClaimTypes.NameIdentifier, id), new Claim(ClaimTypes.Role, role),
+            new Claim(AuthPrincipal.SecurityStampClaim, Stamp.ToString()),
         }, "test"));
 
         Assert.False(await _sut.IsStillValidAsync(principal, default));
-        await _authenticator.DidNotReceiveWithAnyArgs().IsStillValidAsync(default, default, default);
+        await _authenticator.DidNotReceiveWithAnyArgs().IsStillValidAsync(default, default, default, default);
     }
 
     [Fact]

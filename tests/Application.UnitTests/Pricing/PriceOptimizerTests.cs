@@ -210,6 +210,14 @@ public class PriceOptimizerTests
     }
 
     [Fact]
+    public void OptimizePrice_RecordsTheCurrentPriceItWasCalculatedFrom_AsTheBasePrice()
+    {
+        var rec = new PriceOptimizer(1m).OptimizePrice(Product(current: 10m), BaseFeatures, LinearDemand());
+
+        Assert.Equal(10m, rec.BasePrice);
+    }
+
+    [Fact]
     public void OptimizePrice_ReturnsPendingReviewRecommendationForProduct()
     {
         var product = Product();

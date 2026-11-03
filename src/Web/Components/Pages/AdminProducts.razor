@@ -1,0 +1,189 @@
+@page "/admin/products"
+@attribute [Authorize(Roles = "Administrator")]
+@implements IDisposable
+@inject IAdminService Admin
+@inject PersistentComponentState ApplicationState
+
+<PageTitle>Товари та правила цін</PageTitle>
+
+<h1>Товари та правила цін</h1>
+
+<form class="filters" @onsubmit="ApplyAsync" @onsubmit:preventDefault>
+    <div class="field">
+        <label for="search">Пошук за назвою</label>
+        <input id="search" class="input" type="search" autocomplete="off" @bind="_search" @bind:event="onchange" />
+    </div>
+    <div class="field">
+        <label for="category">Категорія</label>
+        <select id="category" class="input" @bind="_category" @bind:after="ApplyAsync">
+            <option value="">Усі категорії</option>
+            @foreach (var c in _categories)
+            {
+                <option value="@c">@c</option>
+            }
+        </select>
+    </div>
+    <div class="field">
+        <label for="activity">Стан</label>
+        <select id="activity" class="input" @bind="_activity" @bind:after="ApplyAsync">
+            <option value="@ProductActivityFilter.All">Усі товари</option>
+            <option value="@ProductActivityFilter.Active">Лише активні</option>
+            <option value="@ProductActivityFilter.Inactive">Лише неактивні</option>
+        </select>
+    </div>
+    <button type="submit" class="btn">Застосувати</button>
+</form>
+
+<div class="split">
+    <section class="list" aria-label="Список товарів">
+        @if (_loadError is not null)
+        {
+            <p class="banner error" role="alert"><span class="banner-icon" aria-hidden="true">✕</span>@_loadError</p>
+        }
+        <p class="count" aria-live="polite">@(_loading ? "Завантаження…" : $"Знайдено: {_page?.Total ?? 0}")</p>
+
+        @if (_page is { Items.Count: > 0 })
+        {
+            <div class="table-wrap">
+                <table class="data selectable">
+                    <thead>
+                        <tr>
+                            <th>Товар</th>
+                            <th class="num">Поточна ціна</th>
+                            <th class="num">Діапазон цін</th>
+                            <th class="num">Мін. маржа</th>
+                            <th class="num">Макс. зміна</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in _page.Items)
+                        {
+                            <tr class="@(item.Id == _selected ? "selected" : "")" @onclick="() => Select(item.Id)" @key="item.Id">
+                                <td>
+                                    <button type="button" class="rowbtn" @onclick="() => Select(item.Id)" @onclick:stopPropagation
+                                            aria-pressed="@(item.Id == _selected ? "true" : "false")">@item.Name</button>
+                                    <div class="muted small">@item.Category</div>
+                                    @if (!item.Rules.IsActive)
+                                    {
+                                        <span class="badge limit">Неактивний</span>
+                                    }
+                                </td>
+                                <td class="num">@Uk.Price(item.CurrentPrice)</td>
+                                <td class="num">@Uk.Price(item.Rules.MinPrice) – @Uk.Price(item.Rules.MaxPrice)</td>
+                                <td class="num">@Uk.PercentValue(item.Rules.MinMarginThreshold)</td>
+                                <td class="num">@Uk.PercentValue(item.Rules.MaxPriceChangePercent)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else if (!_loading && _loadError is null)
+        {
+            <p class="muted">За цими умовами товарів немає.</p>
+        }
+
+        @if (_page is { Total: > 0 })
+        {
+            <nav class="pager" aria-label="Сторінки">
+                <button type="button" class="btn" @onclick="() => GoToAsync(_pageNumber - 1)" disabled="@(_pageNumber <= 1)">‹ Назад</button>
+                <span>Сторінка @_page.Page з @Math.Max(_page.TotalPages, 1)</span>
+                <button type="button" class="btn" @onclick="() => GoToAsync(_pageNumber + 1)" disabled="@(_pageNumber >= _page.TotalPages)">Далі ›</button>
+            </nav>
+        }
+    </section>
+
+    <aside class="side" aria-label="Правила товару">
+        @if (_selected is { } productId)
+        {
+            <ProductRulesEditor @key="productId" ProductId="productId" OnSaved="LoadAsync" />
+        }
+        else
+        {
+            <p class="muted">Виберіть товар у списку, щоб змінити його собівартість, межі цін, мінімальну маржу чи максимальну зміну ціни.</p>
+        }
+    </aside>
+</div>
+
+@code {
+    private PagedResult<ProductListItem>? _page;
+    private IReadOnlyList<string> _categories = Array.Empty<string>();
+    private string _search = "";
+    private string _category = "";
+    private ProductActivityFilter _activity = ProductActivityFilter.All;
+    private int _pageNumber = 1;
+    private bool _loading = true;
+    private string? _loadError;
+    private Guid? _selected;
+    private PersistingComponentStateSubscription _persisting;
+
+    /// <summary>What the server-rendered page already fetched; handed to the interactive instance so it neither re-queries nor flickers.</summary>
+    private sealed record Prerendered(PagedResult<ProductListItem>? Page, IReadOnlyList<string> Categories);
+
+    protected override async Task OnInitializedAsync()
+    {
+        _persisting = ApplicationState.RegisterOnPersisting(() =>
+        {
+            ApplicationState.PersistAsJson("admin-products", new Prerendered(_page, _categories));
+            return Task.CompletedTask;
+        });
+
+        if (ApplicationState.TryTakeFromJson<Prerendered>("admin-products", out var restored) && restored?.Page is not null)
+        {
+            _page = restored.Page;
+            _categories = restored.Categories;
+            _loading = false;
+            return;
+        }
+
+        try
+        {
+            _categories = await Admin.GetProductCategoriesAsync();
+        }
+        catch (Exception)
+        {
+            _categories = Array.Empty<string>();   // the filter is a convenience; the list itself still loads (and reports its own errors)
+        }
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        try
+        {
+            _page = await Admin.GetProductsAsync(new ProductListQuery(_search, _category, _activity, _pageNumber));
+            if (_page.Items.Count == 0 && _page.Total > 0 && _pageNumber > 1)
+            {
+                // The page we were on emptied out (e.g. a saved change moved the product out of the "active only" filter): step back.
+                _pageNumber = Math.Max(1, _page.TotalPages);
+                _page = await Admin.GetProductsAsync(new ProductListQuery(_search, _category, _activity, _pageNumber));
+            }
+            _loadError = null;
+        }
+        catch (Exception)
+        {
+            _loadError = "Не вдалося завантажити товари. Спробуйте оновити сторінку.";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task ApplyAsync()
+    {
+        _pageNumber = 1;
+        await LoadAsync();
+    }
+
+    private async Task GoToAsync(int page)
+    {
+        _pageNumber = Math.Max(1, page);
+        await LoadAsync();
+    }
+
+    private void Select(Guid productId) => _selected = productId;
+
+    public void Dispose() => _persisting.Dispose();
+}

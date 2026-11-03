@@ -177,7 +177,8 @@ public class UkTests
     public void EveryStatusAndSourceHasAUkrainianLabel()
     {
         foreach (var s in Enum.GetValues<RecommendationStatus>()) Assert.DoesNotContain(s.ToString(), Uk.Status(s));
-        foreach (var s in Enum.GetValues<AuditSource>()) Assert.DoesNotContain(s.ToString(), Uk.Source(s));
+        foreach (var s in Enum.GetValues<AuditSource>().Where(s => s != AuditSource.Dynamics)) Assert.DoesNotContain(s.ToString(), Uk.Source(s));
+        Assert.Equal("Dynamics 365", Uk.Source(AuditSource.Dynamics));   // a product name: shown as is, not translated
     }
 
     [Fact]

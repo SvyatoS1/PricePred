@@ -1,0 +1,22 @@
+@page "/Error"
+@attribute [ExcludeFromInteractiveRouting]
+@attribute [AllowAnonymous]
+@using System.Diagnostics
+
+<PageTitle>Помилка</PageTitle>
+
+<h1>Сталася помилка</h1>
+<p>Під час обробки запиту сталася непередбачена помилка. Жодних змін не збережено частково: рішення щодо цін записуються лише повністю.</p>
+<p>Спробуйте ще раз або <a href="/">поверніться до рекомендацій</a>.</p>
+@if (!string.IsNullOrEmpty(_requestId))
+{
+    <p class="muted small">Ідентифікатор запиту для звернення до адміністратора: <code>@_requestId</code></p>
+}
+
+@code {
+    [CascadingParameter] private HttpContext? HttpContext { get; set; }
+
+    private string? _requestId;
+
+    protected override void OnInitialized() => _requestId = Activity.Current?.Id ?? HttpContext?.TraceIdentifier;
+}

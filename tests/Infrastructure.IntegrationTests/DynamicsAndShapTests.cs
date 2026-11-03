@@ -1,3 +1,5 @@
+using PricePred.Application.Common.Exceptions;
+using PricePred.Application.Common.Models;
 using PricePred.Infrastructure.Dynamics;
 using PricePred.Infrastructure.Ml;
 
@@ -5,35 +7,84 @@ namespace PricePred.Infrastructure.IntegrationTests;
 
 public class MockDynamicsClientTests
 {
-    private readonly MockDynamicsClient _sut = new();
+    private readonly List<IReadOnlyCollection<string>> _lookups = new();
+    private readonly MockDynamicsClient _sut;
+
+    public MockDynamicsClientTests()
+    {
+        var catalog = new Dictionary<string, decimal> { ["sku-1"] = 10m, ["sku-2"] = 20m };
+        _sut = new MockDynamicsClient((ids, _) =>
+        {
+            _lookups.Add(ids);
+            return Task.FromResult<IReadOnlyDictionary<string, decimal>>(
+                ids.Where(catalog.ContainsKey).ToDictionary(id => id, id => catalog[id]));
+        });
+    }
 
     [Fact]
-    public async Task GetActivePrices_ReturnsStablePlausiblePricesPerId()
+    public async Task GetActivePrices_StartsFromTheCatalogPrice_AndLeavesUnknownIdsOut()
     {
-        var first = (await _sut.GetActivePricesAsync(new[] { "sku-1", "sku-2" })).ToList();
-        var second = (await new MockDynamicsClient().GetActivePricesAsync(new[] { "sku-1", "sku-2" })).ToList();
+        var prices = (await _sut.GetActivePricesAsync(new[] { "sku-1", "sku-2", "nope" })).ToList();
 
-        Assert.Equal(first, second); // deterministic across instances/processes
-        Assert.All(first, p => Assert.InRange(p.Price, 5m, 200m));
-        Assert.NotEqual(first[0].Price, first[1].Price);
+        Assert.Equal(new[] { new DynamicsPriceDto("sku-1", 10m), new DynamicsPriceDto("sku-2", 20m) }, prices);
+    }
+
+    [Fact]
+    public async Task TheCatalogIsAskedOnlyAboutProductsSeenForTheFirstTime()
+    {
+        await _sut.GetActivePricesAsync(new[] { "sku-1" });
+        await _sut.GetActivePricesAsync(new[] { "sku-1", "sku-2" });
+
+        Assert.Equal(new[] { "sku-1" }, _lookups[0]);
+        Assert.Equal(new[] { "sku-2" }, _lookups[1]);
     }
 
     [Fact]
     public async Task GetActivePrices_DeduplicatesIds()
     {
-        var prices = await _sut.GetActivePricesAsync(new[] { "a", "a", "b" });
+        var prices = await _sut.GetActivePricesAsync(new[] { "sku-1", "sku-1", "sku-2" });
 
         Assert.Equal(2, prices.Count());
     }
 
     [Fact]
-    public async Task PushedPrice_IsReturnedByLaterReads()
+    public async Task PushedPrice_IsReturnedByLaterReads_EvenForAProductTheCatalogDoesNotKnow()
     {
         await _sut.PushRecommendedPriceAsync("sku-1", 42.42m);
+        await _sut.PushRecommendedPriceAsync("new", 7m);
 
-        var price = (await _sut.GetActivePricesAsync(new[] { "sku-1" })).Single();
+        var prices = (await _sut.GetActivePricesAsync(new[] { "sku-1", "new" })).ToList();
 
-        Assert.Equal(42.42m, price.Price);
+        Assert.Equal(new[] { 42.42m, 7m }, prices.Select(p => p.Price));
+    }
+
+    [Fact]
+    public async Task APriceChangedInHeadquarters_IsWhatTheNextReadReturns()
+    {
+        await _sut.GetActivePricesAsync(new[] { "sku-1" });
+        _sut.SetPrice("sku-1", 11.5m);
+
+        Assert.Equal(11.5m, (await _sut.GetActivePricesAsync(new[] { "sku-1" })).Single().Price);
+    }
+
+    [Fact]
+    public async Task ASimulatedOutage_FailsEveryCallAsATemporaryError_UntilSwitchedOff()
+    {
+        _sut.SimulateOutage = true;
+
+        Assert.True((await Assert.ThrowsAsync<DynamicsSyncException>(() => _sut.GetActivePricesAsync(new[] { "sku-1" }))).IsTransient);
+        Assert.True((await Assert.ThrowsAsync<DynamicsSyncException>(() => _sut.PushRecommendedPriceAsync("sku-1", 5m))).IsTransient);
+
+        _sut.SimulateOutage = false;
+        Assert.Single(await _sut.GetActivePricesAsync(new[] { "sku-1" }));
+    }
+
+    [Fact]
+    public async Task WithoutACatalog_NothingIsKnownUntilPushed()
+    {
+        var empty = new MockDynamicsClient();
+
+        Assert.Empty(await empty.GetActivePricesAsync(new[] { "sku-1" }));
     }
 
     [Theory]

@@ -49,11 +49,14 @@ public class ManagerApiTests(DatabaseFixture db) : IAsyncLifetime
         return product;
     }
 
-    private async Task<PriceRecommendation> RecommendAsync(Guid productId, decimal price)
+    private static async Task<string?> ReasonAsync(HttpResponseMessage response) =>
+        (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("reason").GetString();
+
+    private async Task<PriceRecommendation> RecommendAsync(Guid productId, decimal price, decimal? basePrice = null)
     {
         var rec = new PriceRecommendation
         {
-            Id = Guid.NewGuid(), ProductId = productId, RecommendedPrice = price, PredictedDemand = 4f, ElasticityCoefficient = -1m,
+            Id = Guid.NewGuid(), ProductId = productId, BasePrice = basePrice, RecommendedPrice = price, PredictedDemand = 4f, ElasticityCoefficient = -1m,
             ModelVersion = "rf-v2-test", Status = RecommendationStatus.PendingReview, CreatedAt = DateTime.UtcNow,
         };
         await using var ctx = db.AppContext();
@@ -232,6 +235,49 @@ public class ManagerApiTests(DatabaseFixture db) : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync("/api/recommendations/pending?page=-3&pageSize=99999")).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await _client.GetAsync("/api/recommendations/pending?sort=nonsense")).StatusCode);
+    }
+
+    [RequiresDockerFact]
+    public async Task Confirm_AfterTheProductsPriceMoved_ValidatesAgainstTheFreshPrice_AndKeepsTheBasePriceForAudit()
+    {
+        var product = await AddProductAsync();                       // current price 100
+        var rec = await RecommendAsync(product.Id, 105m, basePrice: 98m);   // calculated when the product was at 98
+        await using (var ctx = db.AppContext())
+            await ctx.Database.ExecuteSqlInterpolatedAsync($"""UPDATE "Products" SET "CurrentPrice" = 101 WHERE "Id" = {product.Id}""");
+
+        var response = await _client.PostAsync($"/api/products/{product.Id}/recommendation/confirm", null);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);        // 105 is within +10% of the CURRENT 101
+        await using var verify = db.AppContext();
+        var stored = await verify.PriceRecommendations.AsNoTracking().SingleAsync(r => r.Id == rec.Id);
+        Assert.Equal(98m, stored.BasePrice);                          // what it was calculated from is preserved
+        var audit = await verify.AuditLog.AsNoTracking().SingleAsync(a => a.ProductId == product.Id);
+        Assert.Equal((101m, 105m), (audit.OldPrice, audit.NewPrice)); // the audit records the real change: fresh price -> new price
+    }
+
+    [RequiresDockerFact]
+    public async Task Confirm_WhenThePriceMovedAndTheRecommendationNoLongerFits_Returns409WithThePriceChangedReason()
+    {
+        var product = await AddProductAsync();                       // allowed range around 100 is 90..110
+        await RecommendAsync(product.Id, 108m, basePrice: 105m);     // was +2.9% from 105
+        await using (var ctx = db.AppContext())
+            await ctx.Database.ExecuteSqlInterpolatedAsync($"""UPDATE "Products" SET "CurrentPrice" = 85 WHERE "Id" = {product.Id}""");   // now 108 is +27%
+
+        var response = await _client.PostAsync($"/api/products/{product.Id}/recommendation/confirm", null);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Contains("price changed after this recommendation was calculated", await ReasonAsync(response));
+    }
+
+    [RequiresDockerFact]
+    public async Task TheCurrentRecommendationEndpoint_ExposesTheBasePrice()
+    {
+        var product = await AddProductAsync();
+        await RecommendAsync(product.Id, 105m, basePrice: 99.5m);
+
+        var body = await (await _client.GetAsync($"/api/products/{product.Id}/recommendation")).Content.ReadFromJsonAsync<JsonElement>();
+
+        Assert.Equal(99.5m, body.GetProperty("basePrice").GetDecimal());
     }
 
     [RequiresDockerFact]

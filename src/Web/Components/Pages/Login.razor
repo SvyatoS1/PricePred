@@ -26,7 +26,11 @@
         <InputText id="password" type="password" class="input" autocomplete="current-password" @bind-Value="Input.Password" />
         <ValidationMessage For="() => Input.Password" class="hint error" />
 
-        @if (_failed)
+        @if (_lockedUntil is { } until)
+        {
+            <p class="banner error" role="alert"><span class="banner-icon" aria-hidden="true">✕</span>Забагато невдалих спроб входу. Спробуйте знову після @Uk.DateTime(until).</p>
+        }
+        else if (_failed)
         {
             <p class="banner error" role="alert"><span class="banner-icon" aria-hidden="true">✕</span>Невірна електронна пошта або пароль.</p>
         }
@@ -37,6 +41,7 @@
 
 @code {
     private bool _failed;
+    private DateTime? _lockedUntil;
 
     [SupplyParameterFromForm] private LoginInput Input { get; set; } = new();
     [SupplyParameterFromQuery] private string? ReturnUrl { get; set; }
@@ -44,10 +49,11 @@
 
     private async Task SignInAsync()
     {
-        var user = await Authenticator.ValidateCredentialsAsync(Input.Email, Input.Password);
-        if (user is null)
+        var result = await Authenticator.ValidateCredentialsAsync(Input.Email, Input.Password);
+        if (result is not { Outcome: LoginOutcome.Succeeded, User: { } user })
         {
             _failed = true;
+            _lockedUntil = result.LockedUntil;
             return;
         }
 

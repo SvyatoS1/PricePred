@@ -3,7 +3,10 @@ using Hangfire.PostgreSql;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using PricePred.Application.Administration;
 using PricePred.Application.Common.Interfaces;
+using PricePred.Application.Dynamics;
 using PricePred.Application.Pricing;
 using PricePred.Application.Recommendations;
 using PricePred.Infrastructure.Dynamics;
@@ -75,18 +78,71 @@ public static class DependencyInjection
             sp.GetRequiredService<IShapProvider>(),
             sp.GetRequiredService<ModelMetadata>().ModelVersion));
 
+        var lockout = configuration.GetSection("Auth").Get<LoginLockoutOptions>() ?? new LoginLockoutOptions();
+        lockout.Validate();
+        services.AddSingleton(lockout);
         services.AddScoped<IUserAuthenticator, UserAuthenticator>();
+        services.AddScoped<IUserDirectory, UserDirectory>();
+        services.AddScoped<ManageUsersUseCase>();
+        services.AddScoped<ChangeOwnPasswordUseCase>();
+        services.AddScoped<IProductAdminQueries, ProductAdminQueries>();
+        services.AddScoped<UpdateProductRulesUseCase>();
         services.AddScoped<ConfirmRecommendationUseCase>();
         services.AddScoped<OverrideRecommendationUseCase>();
         services.AddScoped<RecalculateAllPricesUseCase>();
         services.AddScoped<PriceRecalculationJob>();
 
-        var dynamicsMode = configuration["Dynamics:Mode"] ?? "Mock";
-        if (!string.Equals(dynamicsMode, "Mock", StringComparison.OrdinalIgnoreCase))
-            throw new NotSupportedException($"Dynamics:Mode '{dynamicsMode}' is not available yet; only 'Mock' (see CLAUDE.md section 9).");
-        services.AddSingleton<IDynamicsClient, MockDynamicsClient>();
-
+        AddDynamics(services, configuration);
         return services;
+    }
+
+    /// <summary>Dynamics 365 sync: the outbox, import, delivery jobs, and the client selected by Dynamics:Mode.</summary>
+    private static void AddDynamics(IServiceCollection services, IConfiguration configuration)
+    {
+        var section = configuration.GetSection("Dynamics");
+        var options = section.Get<DynamicsOptions>() ?? new DynamicsOptions();
+        var sync = section.Get<DynamicsSyncOptions>() ?? new DynamicsSyncOptions();
+        sync.Validate();
+        services.AddSingleton(options);
+        services.AddSingleton(sync);
+
+        services.AddScoped<IPricePushRepository, PricePushRepository>();
+        services.AddScoped<IDynamicsSyncRunRepository, DynamicsSyncRunRepository>();
+        services.AddScoped<PushPendingPricesUseCase>();
+        services.AddScoped<ImportDynamicsPricesUseCase>();
+        services.AddScoped<DynamicsSyncStatusQuery>();
+        services.AddScoped<RetryFailedPushesUseCase>();
+        services.AddScoped<DynamicsPushJob>();
+        services.AddScoped<DynamicsPriceImportJob>();
+        services.TryAddScoped<IPricePushTrigger, ScheduledOnlyPricePushTrigger>();   // AddBackgroundJobs swaps in the Hangfire trigger
+
+        if (options.IsMock)
+        {
+            // "Dynamics" starts from the catalog's own prices: the catalog came from it, so the two agree until a price changes.
+            services.AddSingleton(sp => new MockDynamicsClient(async (ids, ct) =>
+            {
+                await using var scope = sp.GetRequiredService<IServiceScopeFactory>().CreateAsyncScope();
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                var wanted = ids.ToList();
+                return await db.Products.AsNoTracking()
+                    .Where(p => p.ExternalId != null && wanted.Contains(p.ExternalId))
+                    .ToDictionaryAsync(p => p.ExternalId!, p => p.CurrentPrice, StringComparer.Ordinal, ct);
+            }));
+            services.AddSingleton<IDynamicsClient>(sp => sp.GetRequiredService<MockDynamicsClient>());
+        }
+        else if (options.IsRetail)
+        {
+            options.Retail.Validate();
+            services.AddSingleton(options.Retail);
+            services.AddHttpClient(DynamicsHttp.ClientName, c => c.Timeout = options.Retail.Timeout);
+            services.AddSingleton<DynamicsTokenProvider>();
+            services.AddSingleton<IDynamicsClient, DynamicsRetailClient>();
+        }
+        else
+        {
+            throw new NotSupportedException(
+                $"Dynamics:Mode '{options.Mode}' is unknown; use '{DynamicsOptions.MockMode}' or '{DynamicsOptions.RetailMode}'.");
+        }
     }
 
     /// <summary>Hangfire with PostgreSQL storage plus an in-process server. Skipped when Hangfire:Enabled is false (e.g. tests).</summary>
@@ -100,7 +156,10 @@ public static class DependencyInjection
             .UseSimpleAssemblyNameTypeSerializer()
             .UseRecommendedSerializerSettings()
             .UsePostgreSqlStorage(o => o.UseNpgsqlConnection(connectionString)));
-        services.AddHangfireServer(o => o.WorkerCount = 1); // one recalculation at a time; it parallelizes internally
+        // Two workers: the long nightly recalculation (which parallelizes internally) must not hold back price delivery to
+        // Dynamics. Each job type still runs one at a time ([DisableConcurrentExecution]).
+        services.AddHangfireServer(o => o.WorkerCount = 2);
+        services.Replace(ServiceDescriptor.Scoped<IPricePushTrigger, HangfirePricePushTrigger>());
         return services;
     }
 
@@ -110,6 +169,12 @@ public static class DependencyInjection
         var hour = configuration.GetValue("Pricing:RecalculationHourUtc", 3);
         jobs.AddOrUpdate<PriceRecalculationJob>(
             PriceRecalculationJob.RecurringJobId, j => j.RunAsync(CancellationToken.None), Cron.Daily(hour));
+
+        var dynamics = configuration.GetSection("Dynamics").Get<DynamicsOptions>() ?? new DynamicsOptions();
+        jobs.AddOrUpdate<DynamicsPushJob>(
+            DynamicsPushJob.RecurringJobId, j => j.RunAsync(CancellationToken.None), Cron.Minutely());
+        jobs.AddOrUpdate<DynamicsPriceImportJob>(
+            DynamicsPriceImportJob.RecurringJobId, j => j.RunAsync(CancellationToken.None), dynamics.ImportCron);
     }
 
     /// <summary>

@@ -124,14 +124,16 @@ public class HardeningTests(DatabaseFixture db)
         var user = new User { Id = Guid.NewGuid(), Email = "reval@test.local", Role = UserRole.PricingManager, PasswordHash = "x" };
         ctx.Users.Add(user);
         await ctx.SaveChangesAsync();
-        var auth = new UserAuthenticator(ctx);
+        var auth = new UserAuthenticator(ctx, new LoginLockoutOptions(), TimeProvider.System);
+        var stamp = user.SecurityStamp;
 
-        Assert.True(await auth.IsStillValidAsync(user.Id, UserRole.PricingManager));
-        Assert.False(await auth.IsStillValidAsync(user.Id, UserRole.Administrator));     // role changed
-        Assert.False(await auth.IsStillValidAsync(Guid.NewGuid(), UserRole.PricingManager));   // unknown user
+        Assert.True(await auth.IsStillValidAsync(user.Id, UserRole.PricingManager, stamp));
+        Assert.False(await auth.IsStillValidAsync(user.Id, UserRole.Administrator, stamp));     // role changed
+        Assert.False(await auth.IsStillValidAsync(user.Id, UserRole.PricingManager, Guid.NewGuid()));   // password changed since
+        Assert.False(await auth.IsStillValidAsync(Guid.NewGuid(), UserRole.PricingManager, stamp));   // unknown user
 
-        ctx.Users.Remove(user);
+        user.IsActive = false;
         await ctx.SaveChangesAsync();
-        Assert.False(await auth.IsStillValidAsync(user.Id, UserRole.PricingManager));    // removed
+        Assert.False(await auth.IsStillValidAsync(user.Id, UserRole.PricingManager, stamp));    // deactivated
     }
 }

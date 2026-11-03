@@ -16,7 +16,8 @@ namespace PricePred.Infrastructure.IntegrationTests;
 /// without it the real cookie scheme is used, so login can be tested end to end.
 /// </summary>
 public sealed class WebAppFactory(
-    string appConnectionString, bool useTestAuth = true, IReadOnlyDictionary<string, string>? settings = null) : WebApplicationFactory<Program>
+    string appConnectionString, bool useTestAuth = true, IReadOnlyDictionary<string, string>? settings = null,
+    Action<IServiceCollection>? services = null) : WebApplicationFactory<Program>
 {
     public const string UserHeader = "X-Test-User";
     public const string RoleHeader = "X-Test-Role";
@@ -31,6 +32,7 @@ public sealed class WebAppFactory(
         foreach (var (key, value) in settings ?? new Dictionary<string, string>()) builder.UseSetting(key, value);
 
         builder.ConfigureLogging(l => l.ClearProviders());
+        if (services is not null) builder.ConfigureTestServices(services);
         if (!useTestAuth) return;
 
         builder.ConfigureTestServices(services =>

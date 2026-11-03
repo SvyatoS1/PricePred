@@ -67,7 +67,7 @@ namespace PricePred.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_AuditLog_Prices", "\"OldPrice\" > 0 AND \"NewPrice\" > 0");
 
-                            t.HasCheckConstraint("CK_AuditLog_Source", "\"Source\" IN ('Model', 'GuardrailSystem', 'Manager')");
+                            t.HasCheckConstraint("CK_AuditLog_Source", "\"Source\" IN ('Model', 'GuardrailSystem', 'Manager', 'Dynamics')");
                         });
                 });
 
@@ -110,11 +110,134 @@ namespace PricePred.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("PricePred.Domain.Entities.DynamicsSyncRun", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<DateTime>("FinishedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Missing")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Received")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Requested")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Skipped")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("Succeeded")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("Updated")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FinishedAt")
+                        .IsDescending();
+
+                    b.ToTable("DynamicsSyncRuns", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_DynamicsSyncRuns_Counts", "\"Requested\" >= 0 AND \"Received\" >= 0 AND \"Updated\" >= 0 AND \"Skipped\" >= 0 AND \"Missing\" >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("PricePred.Domain.Entities.PricePush", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("ClaimedUntil")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ExternalProductId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime?>("LastAttemptAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<DateTime>("NextAttemptAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("Price")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("RecommendationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_PricePushes_Unsettled")
+                        .HasFilter("\"Status\" IN ('Pending', 'Failed')");
+
+                    b.HasIndex("RecommendationId");
+
+                    b.HasIndex("ProductId", "CreatedAt")
+                        .IsDescending(false, true);
+
+                    b.HasIndex("Status", "NextAttemptAt");
+
+                    b.ToTable("PricePushes", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PricePushes_Attempts", "\"Attempts\" >= 0");
+
+                            t.HasCheckConstraint("CK_PricePushes_Price", "\"Price\" > 0");
+
+                            t.HasCheckConstraint("CK_PricePushes_Status", "\"Status\" IN ('Pending', 'Succeeded', 'Failed', 'Superseded')");
+                        });
+                });
+
             modelBuilder.Entity("PricePred.Domain.Entities.PriceRecommendation", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<decimal?>("BasePrice")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
 
                     b.Property<string>("ConstraintBound")
                         .HasMaxLength(10)
@@ -236,6 +359,11 @@ namespace PricePred.Infrastructure.Persistence.Migrations
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");
 
+                    b.Property<int>("RulesVersion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
                     b.HasKey("Id");
 
                     b.HasIndex("Category");
@@ -256,6 +384,79 @@ namespace PricePred.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_Products_PriceRange", "\"MinPrice\" > 0 AND \"MinPrice\" <= \"MaxPrice\"");
                         });
+                });
+
+            modelBuilder.Entity("PricePred.Domain.Entities.ProductRuleChange", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("ChangedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("NewCost")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<bool>("NewIsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal>("NewMaxPrice")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<decimal>("NewMaxPriceChangePercent")
+                        .HasPrecision(5, 4)
+                        .HasColumnType("numeric(5,4)");
+
+                    b.Property<decimal>("NewMinMarginThreshold")
+                        .HasPrecision(5, 4)
+                        .HasColumnType("numeric(5,4)");
+
+                    b.Property<decimal>("NewMinPrice")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<decimal>("OldCost")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<bool>("OldIsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal>("OldMaxPrice")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<decimal>("OldMaxPriceChangePercent")
+                        .HasPrecision(5, 4)
+                        .HasColumnType("numeric(5,4)");
+
+                    b.Property<decimal>("OldMinMarginThreshold")
+                        .HasPrecision(5, 4)
+                        .HasColumnType("numeric(5,4)");
+
+                    b.Property<decimal>("OldMinPrice")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("ProductId", "ChangedAt")
+                        .IsDescending(false, true);
+
+                    b.ToTable("ProductRuleChanges", (string)null);
                 });
 
             modelBuilder.Entity("PricePred.Domain.Entities.SalesRecord", b =>
@@ -303,6 +504,17 @@ namespace PricePred.Infrastructure.Persistence.Migrations
                         .HasMaxLength(320)
                         .HasColumnType("character varying(320)");
 
+                    b.Property<int>("FailedLoginCount")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.Property<DateTime?>("LockoutEndsAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("PasswordHash")
                         .IsRequired()
                         .HasMaxLength(500)
@@ -313,6 +525,11 @@ namespace PricePred.Infrastructure.Persistence.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<Guid>("SecurityStamp")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasDefaultValueSql("gen_random_uuid()");
+
                     b.HasKey("Id");
 
                     b.HasIndex("Email")
@@ -320,6 +537,8 @@ namespace PricePred.Infrastructure.Persistence.Migrations
 
                     b.ToTable("Users", null, t =>
                         {
+                            t.HasCheckConstraint("CK_Users_FailedLoginCount", "\"FailedLoginCount\" >= 0");
+
                             t.HasCheckConstraint("CK_Users_Role", "\"Role\" IN ('Administrator', 'PricingManager')");
                         });
                 });
@@ -347,6 +566,20 @@ namespace PricePred.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("PricePred.Domain.Entities.PricePush", b =>
+                {
+                    b.HasOne("PricePred.Domain.Entities.Product", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("PricePred.Domain.Entities.PriceRecommendation", null)
+                        .WithMany()
+                        .HasForeignKey("RecommendationId")
+                        .OnDelete(DeleteBehavior.SetNull);
+                });
+
             modelBuilder.Entity("PricePred.Domain.Entities.PriceRecommendation", b =>
                 {
                     b.HasOne("PricePred.Domain.Entities.User", null)
@@ -358,6 +591,21 @@ namespace PricePred.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("ProductId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PricePred.Domain.Entities.ProductRuleChange", b =>
+                {
+                    b.HasOne("PricePred.Domain.Entities.Product", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PricePred.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 

@@ -1,0 +1,297 @@
+@page "/admin/users"
+@attribute [Authorize(Roles = "Administrator")]
+@implements IDisposable
+@inject IAdminService Admin
+@inject PersistentComponentState ApplicationState
+
+<PageTitle>Користувачі</PageTitle>
+
+<h1>Користувачі</h1>
+
+<form class="filters" @onsubmit="CreateAsync" @onsubmit:preventDefault aria-label="Новий користувач">
+    <div class="field">
+        <label for="new-email">Електронна пошта нового користувача</label>
+        <input id="new-email" class="input" type="email" autocomplete="off" @bind="_newEmail" @bind:event="oninput" disabled="@_busy"
+               aria-invalid="@(_newEmailError is not null ? "true" : "false")" />
+    </div>
+    <div class="field">
+        <label for="new-role">Роль</label>
+        <select id="new-role" class="input" @bind="_newRole" disabled="@_busy">
+            @foreach (var role in Enum.GetValues<UserRole>().OrderByDescending(r => r))
+            {
+                <option value="@role">@Uk.Role(role)</option>
+            }
+        </select>
+    </div>
+    <button type="submit" class="btn primary" disabled="@(_busy || string.IsNullOrWhiteSpace(_newEmail))">Додати користувача</button>
+</form>
+@if (_newEmailError is not null)
+{
+    <p class="hint error" role="alert"><span aria-hidden="true">✕ </span>@_newEmailError</p>
+}
+
+@if (_issued is { } issued)
+{
+    @* Shown once and kept nowhere else: only the hash is stored, and this is never part of the page's persisted state. *@
+    <div class="banner ok" role="status">
+        <span class="banner-icon" aria-hidden="true">✓</span>
+        <div>
+            Тимчасовий пароль для <strong>@issued.Email</strong>: <code class="secret">@issued.Password</code>
+            <div class="small">Передайте його користувачу безпечним способом. Більше він не показуватиметься. Користувач зможе замінити його у розділі «Змінити пароль».</div>
+        </div>
+        <button type="button" class="btn" @onclick="() => _issued = null">Закрити</button>
+    </div>
+}
+
+@if (_message is { } message)
+{
+    <p class="@("banner " + (message.Ok ? "ok" : "error"))" role="@(message.Ok ? "status" : "alert")">
+        <span class="banner-icon" aria-hidden="true">@(message.Ok ? "✓" : "✕")</span>@message.Text
+    </p>
+}
+
+<section class="list" aria-label="Список користувачів">
+    @if (_loadError is not null)
+    {
+        <p class="banner error" role="alert"><span class="banner-icon" aria-hidden="true">✕</span>@_loadError</p>
+    }
+    else if (_loading)
+    {
+        <p class="muted">Завантаження…</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="data users">
+                <thead>
+                    <tr><th>Користувач</th><th>Роль</th><th>Стан</th><th>Дії</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var user in _users)
+                    {
+                        var own = user.Id == _currentUserId;
+                        var locked = user.LockoutEndsAt is { } until && until > DateTime.UtcNow;
+                        <tr @key="(user.Id, _refreshCount)">
+                            <td>
+                                @user.Email
+                                @if (own)
+                                {
+                                    <span class="badge limit">це ви</span>
+                                }
+                            </td>
+                            <td>
+                                <select class="input compact" value="@user.Role" disabled="@(_busy || own)" aria-label="@($"Роль користувача {user.Email}")"
+                                        @onchange="e => ChangeRoleAsync(user, e)">
+                                    @foreach (var role in Enum.GetValues<UserRole>().OrderByDescending(r => r))
+                                    {
+                                        <option value="@role">@Uk.Role(role)</option>
+                                    }
+                                </select>
+                            </td>
+                            <td class="status-cell">
+                                @if (user.IsActive)
+                                {
+                                    <span class="badge done"><span aria-hidden="true">✓ </span>Активний</span>
+                                }
+                                else
+                                {
+                                    <span class="badge limit"><span aria-hidden="true">⏸ </span>Деактивований</span>
+                                }
+                                @if (locked)
+                                {
+                                    <span class="badge adjusted"><span aria-hidden="true">⚠ </span>Заблоковано до @Uk.DateTime(user.LockoutEndsAt!.Value)</span>
+                                }
+                            </td>
+                            <td>
+                                @if (_confirming is { } confirm && confirm.UserId == user.Id)
+                                {
+                                    <div class="row-actions">
+                                        <span>@(confirm.Action == PendingAction.Deactivate ? "Деактивувати: сесії користувача завершаться одразу." : "Скинути пароль: старий перестане діяти, сесії завершаться.")</span>
+                                        <button type="button" class="btn primary" @onclick="ConfirmPendingAsync" disabled="@_busy">Підтвердити</button>
+                                        <button type="button" class="btn" @onclick="() => _confirming = null" disabled="@_busy">Скасувати</button>
+                                    </div>
+                                }
+                                else if (own)
+                                {
+                                    <span class="muted small">Свій обліковий запис тут не змінюється. <a href="/account/password" target="_top">Змінити пароль</a></span>
+                                }
+                                else
+                                {
+                                    <div class="row-actions">
+                                        @if (user.IsActive)
+                                        {
+                                            <button type="button" class="btn" disabled="@_busy" @onclick="() => _confirming = (user.Id, PendingAction.ResetPassword)">Скинути пароль</button>
+                                            <button type="button" class="btn" disabled="@_busy" @onclick="() => _confirming = (user.Id, PendingAction.Deactivate)">Деактивувати</button>
+                                        }
+                                        else
+                                        {
+                                            <button type="button" class="btn" disabled="@_busy" @onclick="() => ActivateAsync(user)">Активувати</button>
+                                        }
+                                        @if (locked)
+                                        {
+                                            <button type="button" class="btn" disabled="@_busy" @onclick="() => UnlockAsync(user)">Розблокувати</button>
+                                        }
+                                    </div>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+@code {
+    private enum PendingAction
+    {
+        Deactivate,
+        ResetPassword,
+    }
+
+    private IReadOnlyList<UserListItem> _users = Array.Empty<UserListItem>();
+    private Guid? _currentUserId;
+    private string _newEmail = "";
+    private UserRole _newRole = UserRole.PricingManager;
+    private string? _newEmailError;
+    private (string Email, string Password)? _issued;
+    private (bool Ok, string Text)? _message;
+    private (Guid UserId, PendingAction Action)? _confirming;
+    private string? _loadError;
+    private bool _loading = true;
+    private bool _busy;
+    private int _refreshCount;   // rebuilds the rows on reload: a refused role change must put the dropdown back
+    private PersistingComponentStateSubscription _persisting;
+
+    /// <summary>What the server-rendered page already fetched; handed to the interactive instance so it neither re-queries nor flickers.</summary>
+    private sealed record Prerendered(IReadOnlyList<UserListItem> Users, Guid? CurrentUserId);
+
+    protected override async Task OnInitializedAsync()
+    {
+        _persisting = ApplicationState.RegisterOnPersisting(() =>
+        {
+            ApplicationState.PersistAsJson("admin-users", new Prerendered(_users, _currentUserId));
+            return Task.CompletedTask;
+        });
+
+        if (ApplicationState.TryTakeFromJson<Prerendered>("admin-users", out var restored) && restored is not null)
+        {
+            (_users, _currentUserId, _loading) = (restored.Users, restored.CurrentUserId, false);
+            return;
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            _currentUserId = await Admin.GetCurrentUserIdAsync();
+            _users = await Admin.GetUsersAsync();
+            _loadError = null;
+            _refreshCount++;
+        }
+        catch (Exception)
+        {
+            _loadError = "Не вдалося завантажити користувачів. Спробуйте оновити сторінку.";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task CreateAsync()
+    {
+        if (_busy || string.IsNullOrWhiteSpace(_newEmail)) return;
+
+        await RunAsync(async () =>
+        {
+            var result = await Admin.CreateUserAsync(_newEmail, _newRole);
+            switch (result.Outcome)
+            {
+                case CreateUserOutcome.Created:
+                    _issued = (ManageUsersUseCase.NormalizeEmail(_newEmail), result.TemporaryPassword!);
+                    _newEmail = "";
+                    _newRole = UserRole.PricingManager;
+                    break;
+                case CreateUserOutcome.EmailTaken:
+                    _newEmailError = "Користувач із такою поштою вже є.";
+                    break;
+                default:
+                    _newEmailError = "Некоректна адреса електронної пошти.";
+                    break;
+            }
+        });
+    }
+
+    private async Task ChangeRoleAsync(UserListItem user, ChangeEventArgs e)
+    {
+        if (!Enum.TryParse<UserRole>(e.Value?.ToString(), out var role) || role == user.Role) return;
+
+        await RunAsync(async () =>
+        {
+            var outcome = await Admin.ChangeRoleAsync(user.Id, role);
+            Report(outcome, $"Роль {user.Email}: {Uk.Role(role)}. Користувачу потрібно увійти знову.");
+        });
+    }
+
+    private async Task ConfirmPendingAsync()
+    {
+        if (_confirming is not { } pending || _users.FirstOrDefault(u => u.Id == pending.UserId) is not { } user) return;
+        _confirming = null;
+
+        await RunAsync(async () =>
+        {
+            if (pending.Action == PendingAction.Deactivate)
+            {
+                Report(await Admin.SetActiveAsync(user.Id, false), $"{user.Email} деактивовано.");
+                return;
+            }
+
+            var result = await Admin.ResetPasswordAsync(user.Id);
+            if (result.Outcome == ManageUserOutcome.Applied) _issued = (user.Email, result.TemporaryPassword!);
+            else Report(result.Outcome, "");
+        });
+    }
+
+    private Task ActivateAsync(UserListItem user) =>
+        RunAsync(async () => Report(await Admin.SetActiveAsync(user.Id, true), $"{user.Email} активовано."));
+
+    private Task UnlockAsync(UserListItem user) =>
+        RunAsync(async () => Report(await Admin.UnlockAsync(user.Id), $"{user.Email} розблоковано."));
+
+    private void Report(ManageUserOutcome outcome, string success) => _message = outcome switch
+    {
+        ManageUserOutcome.Applied => (true, success),
+        ManageUserOutcome.OwnAccount => (false, "Власний обліковий запис тут змінювати не можна."),
+        ManageUserOutcome.LastAdministrator => (false, "Має залишитися хоча б один активний адміністратор."),
+        _ => (false, "Користувача не знайдено. Список оновлено."),
+    };
+
+    /// <summary>One action at a time, always ending with a fresh list: what is on screen is what is in the database.</summary>
+    private async Task RunAsync(Func<Task> action)
+    {
+        _busy = true;
+        _message = null;
+        _newEmailError = null;
+        _issued = null;
+        try
+        {
+            await action();
+            await LoadAsync();
+        }
+        catch (Exception)
+        {
+            _message = (false, "Не вдалося виконати дію через помилку сервера. Перевірте список і спробуйте ще раз.");
+            _refreshCount++;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    public void Dispose() => _persisting.Dispose();
+}

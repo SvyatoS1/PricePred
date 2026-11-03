@@ -10,7 +10,7 @@ Full specification: [CLAUDE.md](CLAUDE.md).
 |---|---|
 | `src/Domain` | Entities, enums, value objects. No dependencies. |
 | `src/Application` | Optimizer, guardrails, feature builder, interfaces. Depends only on Domain. |
-| `src/Infrastructure` | EF Core + Npgsql, ONNX inference, (later) Hangfire jobs and Dynamics client. |
+| `src/Infrastructure` | EF Core + Npgsql, ONNX inference, Hangfire jobs, Dynamics 365 clients (mock + Retail Server). |
 | `src/Web` | ASP.NET Core API, Blazor Server dashboard, SignalR hub (`/pricingHub`). |
 | `ml/training` | Offline Python pipeline: Olist → features → RF → ONNX + SHAP. |
 | `ml/models` | Training output consumed by the app (`demand_forecast_model.onnx`, `model_meta.json`, …). |
@@ -39,11 +39,18 @@ docker compose up -d db
 $env:ASPNETCORE_ENVIRONMENT = "Development"
 dotnet run --project src/Web -- --seed          # loads ml/data/processed (shifts dates to be recent), then exits
 dotnet run --project src/Web                    # http://localhost:5000
-curl -Method Post http://localhost:5000/dev/recalculate   # Development only; dashboard at /hangfire
+curl -Method Post http://localhost:5000/dev/recalculate   # Development only, no sign-in needed
 ```
 
 `--seed` also creates `admin@pricepred.local` and `manager@pricepred.local`. The password comes from
 `PRICEPRED_SEED_PASSWORD`; if unset, a random one is generated and printed once.
+
+Forgot a password? Administrators reset other users' passwords in the app. For your own, when you can no longer sign in:
+
+```powershell
+dotnet run --project src/Web -- --reset-password admin@pricepred.local   # prints a new temporary password, then exits
+docker compose run --rm app --reset-password admin@pricepred.local       # the same in Docker
+```
 
 ### Dashboard (Blazor Server, Ukrainian UI)
 
@@ -57,8 +64,14 @@ silently). `/products/{id}/history` shows the read-only audit log and every reco
 ones. The queue refreshes by itself when the nightly recalculation finishes (in-process event; external clients get the
 same event from the authenticated `/pricingHub` SignalR hub).
 
-A real-browser check of all of this (Edge via Playwright, against a running seeded app) lives in
-`ml/training/experiments/e2e_dashboard.py`; it is not part of `dotnet test`.
+Administrators also get two screens. `/admin/products` is the whole catalog: select a product to change its cost, price range,
+minimum margin, maximum change or active state, with a live preview of the price corridor those rules allow. Rules that
+contradict each other at the current price are explained and need an explicit tick. `/admin/users` adds users, changes roles,
+deactivates, unlocks and resets passwords. New and reset passwords are generated and shown once; people replace them on
+`/account/password`. Every rule change is recorded (who, when, old and new values) and shown on the product's history page.
+
+Real-browser checks (Edge via Playwright, against a running seeded app) live in `ml/training/experiments/e2e_dashboard.py` and
+`e2e_admin.py`; they are not part of `dotnet test`, and `e2e_admin.py` changes data, so point it at a scratch database.
 
 ### API (cookie authentication; roles `PricingManager` and `Administrator`)
 
@@ -72,6 +85,22 @@ A real-browser check of all of this (Edge via Playwright, against a running seed
 | GET | `/api/products/{id}` | Product, rules and the price range allowed right now |
 | GET | `/api/products/{id}/audit` | Read-only price-change history (newest first) |
 | GET | `/api/recommendations/pending` | The review queue: `search`, `category`, `bindingOnly`, `sort`, `page`, `pageSize` |
+| GET | `/api/products/{id}/pushes` | The product's decided prices sent (or waiting to be sent) to Dynamics 365, newest first |
+| GET | `/api/dynamics/status` | Sync state: last (successful) price import, undelivered / failed pushes, latest errors |
+| POST | `/api/dynamics/pushes/retry-failed` | Put permanently failed pushes back in the delivery queue |
+| GET | `/api/products/{id}/rule-changes` | Who changed the product's pricing rules and how, newest first |
+| POST | `/api/auth/password` | `{ "currentPassword", "newPassword" }` change your own password; other sessions end |
+
+Administrators only:
+
+| Method | Route | Purpose |
+|---|---|---|
+| GET | `/api/admin/products` | The catalog, inactive products included: `search`, `category`, `activity`, `page`, `pageSize` |
+| PUT | `/api/admin/products/{id}/rules` | Replace the rules: `expectedRulesVersion` is a concurrency check (`409`); invalid or contradictory rules get `422` (`confirmInfeasible` overrides the latter) |
+| GET · POST | `/api/admin/users` | List users · `{ "email", "role" }` add one; the temporary password is returned once |
+| PUT | `/api/admin/users/{id}/role` · `/active` | `{ "role" }` · `{ "isActive" }`; `409` for your own account or the last active administrator |
+| POST | `/api/admin/users/{id}/reset-password` · `/unlock` | New temporary password, returned once · clear a lockout |
+| POST | `/api/admin/jobs/{recalculate\|dynamics-import\|dynamics-push}` | Run a background job now |
 
 Confirm takes an optional body `{ "recommendationId": "…" }`. It is only a concurrency check ("this is the one I am
 looking at"): the server always confirms whatever is currently pending for the product, answers `409` if the id no longer
@@ -84,18 +113,61 @@ Nothing is ever deleted. Each recommendation carries `isConstraintBinding` / `co
 document: `{ "shap": {…}, "constraint": { "isBinding", "bound": "upper"|"lower"|null, "lowerBound", "upperBound" } }`.
 When `isBinding` is true the model would have preferred to go further and the pricing policy limited it.
 
+**Roles.** `PricingManager` reviews, confirms and overrides prices. `Administrator` can do the same, manages product rules and
+users, and runs operations: the background-jobs dashboard at `/hangfire` (history, "trigger now" for the recalculation and the
+Dynamics jobs). An administrator cannot demote, deactivate or reset their own account, and the last active administrator
+cannot be removed, even if two administrators act at the same moment.
+
 **Operational notes**
+- Every endpoint requires a signed-in user unless it explicitly allows anonymous access (authorization fallback policy).
+  The only public ones are the login page and API, logout, `/health`, `/Error` and Blazor's client script; a test pins that list.
 - Login is limited to `Auth:LoginAttemptsPerMinute` (default 10) attempts per client address on `/login` and `/api/auth/login`
-  (`429` beyond that). Behind a reverse proxy, forward the real client IP (forwarded headers), or every user shares one limit.
+  (`429` beyond that). Independently, an account is locked for `Auth:LockoutDuration` (default 15 min) after
+  `Auth:MaxFailedLogins` (default 5) wrong passwords in a row; while locked even the right password is refused (`429` with
+  `Retry-After` from the API, a message with the unlock time on the login page).
+- Behind a TLS-terminating reverse proxy, list it in `ReverseProxy:KnownProxies` (addresses) or `ReverseProxy:KnownNetworks`
+  (CIDR, e.g. the Docker network): only then are `X-Forwarded-For`/`-Proto` believed, so the per-address limit sees real
+  clients and the app knows the request was HTTPS. Outside Development responses over HTTPS carry HSTS.
 - The auth cookie is `Secure` outside Development: serve the app over HTTPS (or `localhost`), otherwise browsers will not send it back.
 - The Data Protection key ring (cookie, antiforgery, prerender state) is persisted to `DataProtection:KeysPath` (`/keys`, a
   named volume, in Docker). Without it a container re-create invalidates every session.
-- Open dashboards are re-validated against the `Users` table every 5 minutes: a removed or demoted user is signed out.
+- Every request checks its session against the `Users` table, and open dashboards re-check every minute: deactivating a user,
+  changing their role or resetting their password ends their sessions right away, not when the 8-hour cookie expires.
+- A price decision re-checks the product's price and rules version under a row lock, so a rule change or price import between the
+  guardrail check and the save refuses the decision (`409`) instead of letting it through on outdated rules.
 - Times are shown in Ukrainian time (`Europe/Kyiv`) regardless of the server's zone (falls back to the server zone if the
   container has no tz data).
 
 The recurring job `daily-price-recalculation` runs at 03:00 UTC (`Pricing:RecalculationHourUtc`). In Docker the model
-directory is mounted read-only at `/models`. `Dynamics:Mode` is `Mock` until the real Retail Server client exists.
+directory is mounted read-only at `/models`.
+
+### Dynamics 365 sync
+
+Dynamics being slow or down never becomes an error of the dashboard or the API: decisions are saved, the system keeps
+working with the last known prices, and the dashboard's sync strip says what is late and why.
+
+- **Prices out (outbox):** a confirmed or manual price of a product linked to Dynamics (`ExternalId`) is written to
+  `PricePushes` in the same transaction as the decision, then delivered by `DynamicsPushJob` (right after the decision and
+  every minute). Temporary failures retry with backoff (1, 2, 4 … minutes, at most `Dynamics:MaxRetryDelay`); permanent ones
+  are parked as `Failed` until someone retries them. A newer decision supersedes an undelivered older price, so an old price
+  is never sent after a new one (at most one undelivered push per product, enforced by a unique index).
+- **Prices in (import):** `DynamicsPriceImportJob` (`Dynamics:ImportCron`, default half past every hour, and right before
+  the nightly recalculation) reads the active prices and applies changed ones with an audit row of source `Dynamics`. It
+  never overwrites a newer local decision: not while its push is undelivered, and not for `Dynamics:PushSettleWindow`
+  (default 2 h) after delivery, because Commerce channels show a headquarters price change only after distribution jobs run.
+  A decision checks the product's price under a row lock, so an import in between cannot slip a price past the guardrails.
+- **Modes:** `Dynamics:Mode` = `Mock` (default: an in-memory Dynamics that starts from the catalog's prices) or `Retail`
+  (Commerce Scale Unit, application identity; settings under `Dynamics:Retail`, validated at startup). The Retail client
+  reads prices with the documented `GetActivePrices` API; **writing prices is not implemented yet** (Retail Server has no
+  price write operation; `CalculateSalesDocument` only calculates), so in `Retail` mode pushes fail visibly as permanent errors.
+- **Demo controls (Development only, mock mode):** `POST /dev/dynamics/outage?enabled=true|false` makes the mock unreachable;
+  `POST /dev/dynamics/price?externalId=…&price=…` changes a price "in headquarters"; `POST /dev/dynamics/import` runs an import now.
+
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on pushes to `develop`, `main` and `feature/**`, and on pull requests: the .NET build (warnings are errors) and
+every .NET test including the Testcontainers integration tests, the Python pipeline tests (synthetic data, no Olist needed),
+and the Docker image build.
 
 ## Train the model
 
@@ -118,6 +190,12 @@ kaggle datasets download -d olistbr/brazilian-ecommerce -p ./raw --unzip
 
 The pipeline looks for the CSVs in `PRICEPRED_OLIST_DIR`, then `data/`, then `ml/data/raw/`; all three are git-ignored.
 
-The feature order (`price, competitor_price, seasonality, stock_level, category_encoded`) is defined in
-`ml/training/pricepred_ml/config.py` **and** `src/Application/Pricing/FeatureVector.cs`; a pytest checks they match.
-Changing it requires retraining, which bumps `ModelVersion`.
+The feature order (`price, competitor_price, seasonality, stock_level, category_encoded, historical_avg_price,
+historical_avg_demand`) is defined in `ml/training/pricepred_ml/config.py` **and**
+`src/Application/Pricing/FeatureVector.cs`; a pytest checks they match. Changing it requires retraining, which bumps `ModelVersion`.
+
+The forest is trained with **monotonic constraints** (`MONOTONIC_CONSTRAINTS` in `config.py`): predicted demand may never
+rise when the product's own price rises, nor fall when a competitor's price rises. This is a training-time restriction only
+(the ONNX graph and the C# side are unchanged; a test proves the property survives the export). Training also reports a
+"price response" diagnostic (where the profit-maximizing price lands inside a ±10% band) next to MAE/RMSE/R².
+Evidence for the choice: `ml/training/experiments/monotonic_price.py`.

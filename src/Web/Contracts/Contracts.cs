@@ -1,6 +1,9 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using PricePred.Domain.Entities;
+using PricePred.Domain.Enums;
+using PricePred.Domain.ValueObjects;
 
 namespace PricePred.Web.Contracts;
 
@@ -34,18 +37,72 @@ public sealed record ProductDetailResponse(
 public sealed record AuditEntryResponse(
     long Id, DateTime Timestamp, decimal OldPrice, decimal NewPrice, string Source, string? ModelVersion, Guid? UserId, string? UserEmail);
 
-public sealed record ConfirmedRecommendationResponse(Guid RecommendationId, Guid ProductId, decimal NewPrice, DateTime DecidedAt);
+/// <param name="DynamicsPushQueued">The new price was queued for delivery to Dynamics 365 (see GET api/products/{id}/pushes).</param>
+public sealed record ConfirmedRecommendationResponse(Guid RecommendationId, Guid ProductId, decimal NewPrice, DateTime DecidedAt, bool DynamicsPushQueued);
+
+/// <param name="Mode">"Mock" or "Retail".</param>
+/// <param name="LastSuccessfulImportAt">Age of the "last known good" prices the system works with.</param>
+/// <param name="OldestUndeliveredSince">Creation time of the oldest price not yet in Dynamics 365.</param>
+public sealed record DynamicsSyncStatusResponse(
+    string Mode, DateTime? LastImportAt, bool? LastImportSucceeded, string? LastImportError, DateTime? LastSuccessfulImportAt,
+    int PendingPushes, int FailedPushes, DateTime? OldestUndeliveredSince, string? LatestPushError)
+{
+    public static DynamicsSyncStatusResponse From(string mode, Application.Dynamics.DynamicsSyncStatus s) => new(
+        mode, s.LastImport?.FinishedAt, s.LastImport?.Succeeded, s.LastImport?.Error, s.LastSuccessfulImportAt,
+        s.Pushes.Pending, s.Pushes.Failed, s.Pushes.OldestUnsettledSince, s.Pushes.LatestError);
+}
+
+public sealed record PricePushResponse(
+    Guid Id, string ExternalProductId, decimal Price, string Status, int Attempts, DateTime CreatedAt, DateTime NextAttemptAt,
+    DateTime? LastAttemptAt, DateTime? CompletedAt, string? LastError, Guid? RecommendationId)
+{
+    public static PricePushResponse From(PricePush p) => new(
+        p.Id, p.ExternalProductId, p.Price, p.Status.ToString(), p.Attempts, p.CreatedAt, p.NextAttemptAt,
+        p.LastAttemptAt, p.CompletedAt, p.LastError, p.RecommendationId);
+}
+
+public sealed record RetryFailedPushesResponse(int Requeued);
+
+public sealed record UpdateProductRulesRequest(
+    [property: JsonRequired] decimal Cost, [property: JsonRequired] decimal MinPrice, [property: JsonRequired] decimal MaxPrice,
+    [property: JsonRequired] decimal MinMarginThreshold, [property: JsonRequired] decimal MaxPriceChangePercent,
+    [property: JsonRequired] bool IsActive, [property: JsonRequired] int ExpectedRulesVersion, bool ConfirmInfeasible = false);
+
+/// <param name="Changed">False when the rules already were exactly these.</param>
+/// <param name="AllowedLower">Lowest price the rules allow right now, at the product's current price.</param>
+public sealed record RulesSavedResponse(int RulesVersion, bool Changed, decimal AllowedLower, decimal AllowedUpper, bool RulesAreFeasible);
+
+/// <summary>422 body: why the rules were refused; <see cref="Violations"/> names each broken rule.</summary>
+public sealed record InvalidRulesResponse(string Reason, IReadOnlyList<string> Violations);
+
+public sealed record RuleChangeResponse(long Id, DateTime ChangedAt, string? UserEmail, ProductRules Before, ProductRules After);
+
+public sealed record CreateUserRequest([Required] string Email, [property: JsonRequired] UserRole Role);
+
+/// <param name="TemporaryPassword">Returned once; only its hash is stored.</param>
+public sealed record CreatedUserResponse(Guid Id, string Email, string TemporaryPassword);
+
+public sealed record TemporaryPasswordResponse(string TemporaryPassword);
+
+public sealed record ChangeRoleRequest([property: JsonRequired] UserRole Role);
+
+public sealed record SetActiveRequest([property: JsonRequired] bool IsActive);
+
+public sealed record ChangePasswordRequest([Required] string CurrentPassword, [Required] string NewPassword);
+
+/// <param name="JobId">Hangfire job id: follow it on the /hangfire dashboard.</param>
+public sealed record JobQueuedResponse(string? JobId);
 
 public sealed record ReasonResponse(string Reason);
 
 /// <summary>Clients should treat <see cref="Id"/> as "what I am looking at", and send it back as the concurrency check.</summary>
 public sealed record RecommendationResponse(
-    Guid Id, Guid ProductId, decimal RecommendedPrice, float PredictedDemand, decimal ElasticityCoefficient,
+    Guid Id, Guid ProductId, decimal? BasePrice, decimal RecommendedPrice, float PredictedDemand, decimal ElasticityCoefficient,
     string Status, bool IsConstraintBinding, string? ConstraintBound, string? GuardrailReason, string? ModelVersion,
     DateTime CreatedAt, DateTime? DecidedAt, Guid? DecidedByUserId, JsonElement? Explanation)
 {
     public static RecommendationResponse From(PriceRecommendation r) => new(
-        r.Id, r.ProductId, r.RecommendedPrice, r.PredictedDemand, r.ElasticityCoefficient,
+        r.Id, r.ProductId, r.BasePrice, r.RecommendedPrice, r.PredictedDemand, r.ElasticityCoefficient,
         r.Status.ToString(), r.IsConstraintBinding, r.ConstraintBound?.ToString(), r.GuardrailReason, r.ModelVersion,
         r.CreatedAt, r.DecidedAt, r.DecidedByUserId,
         string.IsNullOrWhiteSpace(r.ShapValuesJson) ? null : JsonDocument.Parse(r.ShapValuesJson).RootElement.Clone());

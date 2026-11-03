@@ -59,6 +59,7 @@ public sealed class PriceOptimizer
         {
             Id = Guid.NewGuid(),
             ProductId = product.Id,
+            BasePrice = product.CurrentPrice,
             RecommendedPrice = bestPrice,
             PredictedDemand = bestPoint.Demand,
             ElasticityCoefficient = elasticity,

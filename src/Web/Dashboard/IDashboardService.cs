@@ -1,3 +1,5 @@
+using PricePred.Application.Common.Interfaces;
+using PricePred.Application.Dynamics;
 using PricePred.Application.Pricing;
 using PricePred.Application.Recommendations;
 using PricePred.Domain.Entities;
@@ -22,11 +24,16 @@ public enum ActionKind
     Invalid,
 }
 
+/// <param name="DynamicsPushQueued">The applied price was queued for delivery to Dynamics 365.</param>
 public sealed record ActionResult(
-    ActionKind Kind, string? Message = null, decimal? NewPrice = null, decimal? LowerBound = null, decimal? UpperBound = null)
+    ActionKind Kind, string? Message = null, decimal? NewPrice = null, decimal? LowerBound = null, decimal? UpperBound = null,
+    bool DynamicsPushQueued = false)
 {
     public bool Succeeded => Kind == ActionKind.Success;
 }
+
+/// <param name="IsMock">The integration runs against the built-in imitation of Dynamics 365, not a real tenant.</param>
+public sealed record SyncStatusView(bool IsMock, DynamicsSyncStatus Status);
 
 /// <summary>
 /// Everything the manager dashboard needs, in one small surface (easy to fake in component tests). Each call runs in its own
@@ -51,4 +58,16 @@ public interface IDashboardService
     Task<IReadOnlyList<AuditLogItem>> GetAuditAsync(Guid productId, CancellationToken ct = default);
 
     Task<IReadOnlyList<PriceRecommendation>> GetRecommendationHistoryAsync(Guid productId, CancellationToken ct = default);
+
+    /// <summary>When prices were last read from Dynamics 365, and what is still on its way there.</summary>
+    Task<SyncStatusView> GetSyncStatusAsync(CancellationToken ct = default);
+
+    /// <summary>Who changed the product's pricing rules, newest first.</summary>
+    Task<IReadOnlyList<ProductRuleChangeItem>> GetRuleChangesAsync(Guid productId, CancellationToken ct = default);
+
+    /// <summary>The product's decided prices sent (or to be sent) to Dynamics 365, newest first.</summary>
+    Task<IReadOnlyList<PricePush>> GetPushesAsync(Guid productId, CancellationToken ct = default);
+
+    /// <summary>Puts permanently failed pushes back in the queue; returns how many.</summary>
+    Task<int> RetryFailedPushesAsync(CancellationToken ct = default);
 }

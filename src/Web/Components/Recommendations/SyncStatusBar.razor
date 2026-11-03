@@ -1,0 +1,189 @@
+@implements IDisposable
+@inject IDashboardService Dashboard
+@inject PersistentComponentState ApplicationState
+
+@* Dynamics 365 being unreachable is not an error of this page: everything keeps working on the last known prices, and this
+   strip says how old those are and what is still on its way to Dynamics. *@
+<section class="sync" aria-label="Синхронізація з Dynamics 365">
+    <span class="sync-name">Dynamics 365@(_view?.IsMock == true ? " (імітація)" : "")</span>
+    @if (_unavailable)
+    {
+        <span>Стан синхронізації зараз недоступний.</span>
+    }
+    else if (_view?.Status is { } status)
+    {
+        <span>@ImportLine(status)</span>
+        <span aria-live="polite">@PushLine(status.Pushes)</span>
+
+        @if (status.ImportIsFailing)
+        {
+            <p class="banner warn" role="status">
+                <span class="banner-icon" aria-hidden="true">⚠</span>
+                <span>
+                    Не вдалося отримати ціни з Dynamics 365 (@Uk.DateTime(status.LastImport!.FinishedAt)).
+                    Система працює з останніми відомими цінами@(status.LastSuccessfulImportAt is { } ok ? $", отриманими {Uk.DateTime(ok)}" : "").
+                    @if (!string.IsNullOrWhiteSpace(status.LastImport.Error))
+                    {
+                        <span class="muted small">Причина: @status.LastImport.Error</span>
+                    }
+                </span>
+            </p>
+        }
+
+        @if (status.Pushes.Failed > 0)
+        {
+            <p class="banner error" role="alert">
+                <span class="banner-icon" aria-hidden="true">✕</span>
+                <span>
+                    Не вдалося передати в Dynamics 365 цін: @status.Pushes.Failed. Їх застосовано в цій системі, але не в Dynamics 365.
+                    @if (!string.IsNullOrWhiteSpace(status.Pushes.LatestError))
+                    {
+                        <span class="muted small">Остання помилка: @status.Pushes.LatestError</span>
+                    }
+                </span>
+                <button type="button" class="btn" @onclick="RetryAsync" disabled="@_busy">Повторити передачу</button>
+            </p>
+        }
+        else if (status.Pushes.Pending > 0 && !string.IsNullOrWhiteSpace(status.Pushes.LatestError))
+        {
+            <p class="banner warn" role="status">
+                <span class="banner-icon" aria-hidden="true">⚠</span>
+                <span>
+                    Dynamics 365 тимчасово не приймає ціни; повторні спроби відбуваються автоматично.
+                    <span class="muted small">Остання помилка: @status.Pushes.LatestError</span>
+                </span>
+            </p>
+        }
+    }
+
+    @if (_notice is not null)
+    {
+        <p class="banner ok" role="status"><span class="banner-icon" aria-hidden="true">✓</span>@_notice</p>
+    }
+</section>
+
+@code {
+    private SyncStatusView? _view;
+    private bool _unavailable;
+    private bool _busy;
+    private string? _notice;
+    private int _loadedVersion = -1;
+    private int _loadSequence;   // loads can overlap (parent refresh + poll); only the newest one may update the strip
+    private readonly CancellationTokenSource _disposed = new();
+    private PersistingComponentStateSubscription _persisting;
+
+    /// <summary>Incremented by the parent when something may have changed the sync state (a decision, a recalculation).</summary>
+    [Parameter] public int Version { get; set; }
+
+    /// <summary>While prices are on their way to Dynamics, the strip refreshes itself this often, until the queue is empty.</summary>
+    [Parameter] public TimeSpan PollInterval { get; set; } = TimeSpan.FromSeconds(10);
+
+    protected override void OnInitialized()
+    {
+        _persisting = ApplicationState.RegisterOnPersisting(() =>
+        {
+            ApplicationState.PersistAsJson("sync-status", _view);
+            return Task.CompletedTask;
+        });
+        if (ApplicationState.TryTakeFromJson<SyncStatusView>("sync-status", out var restored) && restored is not null)
+        {
+            _view = restored;
+            _loadedVersion = Version;
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Version == _loadedVersion) return;
+        _loadedVersion = Version;
+        await LoadAsync();
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender) _ = PollWhilePendingAsync();   // interactive only: prerendering never calls OnAfterRender
+    }
+
+    private async Task LoadAsync()
+    {
+        var sequence = ++_loadSequence;
+        try
+        {
+            var view = await Dashboard.GetSyncStatusAsync(_disposed.Token);
+            if (sequence != _loadSequence) return;   // a newer load started meanwhile: its answer wins, even if it lands first
+            _view = view;
+            _unavailable = view?.Status is null;
+        }
+        catch (Exception) when (!_disposed.IsCancellationRequested)
+        {
+            if (sequence == _loadSequence) _unavailable = true;   // the status strip must never take the page down with it
+        }
+    }
+
+    private async Task PollWhilePendingAsync()
+    {
+        try
+        {
+            using var timer = new PeriodicTimer(PollInterval);
+            while (await timer.WaitForNextTickAsync(_disposed.Token))
+            {
+                // Watch while prices are on their way, or until a status that could not be loaded comes back.
+                if (!_unavailable && _view?.Status is not { Pushes.Pending: > 0 }) continue;
+                await InvokeAsync(async () =>
+                {
+                    await LoadAsync();
+                    StateHasChanged();
+                });
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+    }
+
+    private async Task RetryAsync()
+    {
+        if (_busy) return;
+        _busy = true;
+        _notice = null;
+        try
+        {
+            var requeued = await Dashboard.RetryFailedPushesAsync(_disposed.Token);
+            _notice = requeued > 0 ? $"Ціни знову поставлено в чергу на передачу: {requeued}." : "Немає цін, які потрібно передати повторно.";
+            await LoadAsync();
+        }
+        catch (Exception) when (!_disposed.IsCancellationRequested)
+        {
+            _notice = null;
+            _unavailable = true;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    internal static string ImportLine(DynamicsSyncStatus status) => status switch
+    {
+        { LastSuccessfulImportAt: { } at } => $"Ціни отримано: {Uk.DateTime(at)}",
+        { LastImport: null } => "Ціни ще не отримувалися",
+        _ => "Ціни ще жодного разу не вдалося отримати",
+    };
+
+    internal static string PushLine(PricePushSummary pushes) => pushes.Pending switch
+    {
+        > 0 => $"Очікують передачі в Dynamics 365: {pushes.Pending}",
+        _ when pushes.Failed == 0 => "Усі ухвалені ціни передано",
+        _ => string.Empty,
+    };
+
+    public void Dispose()
+    {
+        _persisting.Dispose();
+        _disposed.Cancel();
+        _disposed.Dispose();
+    }
+}

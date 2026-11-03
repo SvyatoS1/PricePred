@@ -9,6 +9,8 @@
 
 <h1>Рекомендації щодо цін</h1>
 
+<SyncStatusBar Version="_syncVersion" />
+
 @if (_liveNotice is not null)
 {
     <p class="banner info" role="status"><span class="banner-icon" aria-hidden="true">ⓘ</span>@_liveNotice</p>
@@ -130,6 +132,7 @@
     private string? _liveNotice;
     private Guid? _selected;
     private int _version;
+    private int _syncVersion;
     private IDisposable? _subscription;
     private PersistingComponentStateSubscription _persisting;
 
@@ -202,13 +205,18 @@
 
     private void Select(Guid productId) => _selected = productId;
 
-    private async Task RefreshAfterDecisionAsync() => await LoadAsync();
+    private async Task RefreshAfterDecisionAsync()
+    {
+        _syncVersion++;   // a decided price may now be on its way to Dynamics 365
+        await LoadAsync();
+    }
 
     /// <summary>A recalculation finished: refresh the queue (and the open detail) without a page reload.</summary>
     private Task OnRecalculatedAsync(int count) => InvokeAsync(async () =>
     {
         _liveNotice = $"Перерахунок завершено: оновлено рекомендацій — {count}. Список оновлено.";
         _version++;
+        _syncVersion++;   // the nightly run imports prices from Dynamics 365 first
         await LoadAsync();
         StateHasChanged();
     });

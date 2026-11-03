@@ -45,7 +45,7 @@ public sealed class RecommendationsController(
         return result.Outcome switch
         {
             ConfirmOutcome.Confirmed => Ok(new ConfirmedRecommendationResponse(
-                result.RecommendationId!.Value, productId, result.NewPrice!.Value, result.DecidedAt!.Value)),
+                result.RecommendationId!.Value, productId, result.NewPrice!.Value, result.DecidedAt!.Value, result.DynamicsPushQueued)),
             ConfirmOutcome.NotFound => NotFound(new ReasonResponse(result.Reason!)),
             _ => Conflict(new ReasonResponse(result.Reason!)),
         };
@@ -66,7 +66,7 @@ public sealed class RecommendationsController(
         return result.Outcome switch
         {
             OverrideOutcome.Applied => Ok(new ConfirmedRecommendationResponse(
-                result.RecommendationId!.Value, productId, result.NewPrice!.Value, result.DecidedAt!.Value)),
+                result.RecommendationId!.Value, productId, result.NewPrice!.Value, result.DecidedAt!.Value, result.DynamicsPushQueued)),
             OverrideOutcome.NotFound => NotFound(new ReasonResponse(result.Reason!)),
             OverrideOutcome.Conflict => Conflict(new ReasonResponse(result.Reason!)),
             _ => UnprocessableEntity(new InvalidPriceResponse(result.Reason!, result.LowerBound, result.UpperBound)),
