@@ -26,6 +26,11 @@ FEATURE_NAMES = [
     "price", "competitor_price", "seasonality", "stock_level", "category_encoded",
     "historical_avg_price", "historical_avg_demand",
 ]
+# Economic priors enforced during training (scikit-learn monotonic_cst; +1 = predictions may only rise as the feature rises,
+# -1 = may only fall). Demand must not rise when OUR price rises, and must not fall when a competitor's price rises.
+# Training-time only: the ONNX graph and the C# side are unchanged. See experiments/monotonic_price.py for the evidence.
+MONOTONIC_CONSTRAINTS = {"price": -1, "competitor_price": 1}
+
 # Months of PRIOR history behind historical_avg_*: must equal FeatureVector.HistoryMonths in the C# code (tested).
 HISTORY_MONTHS = 3
 TARGET = "demand"

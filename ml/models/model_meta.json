@@ -1,5 +1,5 @@
 {
-  "model_version": "rf-v2-d2566a7c",
+  "model_version": "rf-v2-62f03933",
   "feature_schema_version": 2,
   "feature_names": [
     "price",
@@ -12,7 +12,7 @@
   ],
   "onnx_input_name": "float_input",
   "target": "units sold per product per calendar month",
-  "trained_at": "2026-10-03T15:18:08+00:00",
+  "trained_at": "2026-10-03T20:14:48+00:00",
   "split": {
     "type": "temporal",
     "train_fraction": 0.7,
@@ -36,11 +36,11 @@
   },
   "metrics": {
     "random_forest": {
-      "mae": 2.3096063790356562,
-      "rmse": 4.477327836798005,
-      "mape_pct_nonzero": 73.86645707098421,
-      "wape_pct": 78.26873723274605,
-      "r2": 0.29711013975699807,
+      "mae": 2.307316996371162,
+      "rmse": 4.482926837287321,
+      "mape_pct_nonzero": 72.99345027814935,
+      "wape_pct": 78.19115384372401,
+      "r2": 0.2953510809973505,
       "n": 9342,
       "n_nonzero": 6930
     },
@@ -56,31 +56,44 @@
   },
   "price_response": {
     "products": 1650,
-    "optimum_at_upper_edge_pct": 94.24242424242424,
+    "optimum_at_upper_edge_pct": 96.9090909090909,
     "optimum_at_lower_edge_pct": 0.0,
-    "optimum_interior_pct": 5.757575757575758,
-    "negative_elasticity_pct": 52.18181818181819,
-    "median_elasticity": -0.015340894579234722
+    "optimum_interior_pct": 3.090909090909091,
+    "negative_elasticity_pct": 97.03030303030303,
+    "median_elasticity": -0.23446192924729087
   },
   "history_months": 3,
+  "monotonic_constraints": {
+    "price": -1,
+    "competitor_price": 1
+  },
   "hyperparameters": {
     "n_estimators": 300,
     "min_samples_leaf": 10,
     "max_features": 0.6,
     "n_jobs": -1,
-    "random_state": 42
+    "random_state": 42,
+    "monotonic_cst": [
+      -1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
   },
   "versions": {
     "python": "3.12.10",
     "scikit_learn": "1.5.2"
   },
   "feature_importances": {
-    "price": 0.04591593400557861,
-    "competitor_price": 0.05557533102262825,
-    "seasonality": 0.046620114824817475,
-    "stock_level": 0.200971830879389,
-    "category_encoded": 0.054675371520465935,
-    "historical_avg_price": 0.051358741385123884,
-    "historical_avg_demand": 0.5448826763619967
+    "price": 0.025050246049825368,
+    "competitor_price": 0.01935616100396365,
+    "seasonality": 0.051207218877628066,
+    "stock_level": 0.21291076628013192,
+    "category_encoded": 0.06266019379013463,
+    "historical_avg_price": 0.07652173261508864,
+    "historical_avg_demand": 0.5522936813832278
   }
 }

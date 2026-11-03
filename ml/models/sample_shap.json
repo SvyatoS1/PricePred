@@ -10,13 +10,13 @@
     "historical_avg_demand": 1.0
   },
   "shap_values": {
-    "price": 0.3056478272444557,
-    "competitor_price": 0.31332020599357496,
-    "seasonality": 1.0644645121038692,
-    "stock_level": 0.04972570926521109,
-    "category_encoded": 0.06971397430652074,
-    "historical_avg_price": 0.38642581028476963,
-    "historical_avg_demand": -0.016145562731235963
+    "price": 0.7438330382271348,
+    "competitor_price": -0.23139091434092154,
+    "seasonality": 0.9707917882590427,
+    "stock_level": 0.06049394009451053,
+    "category_encoded": 0.08894400921976985,
+    "historical_avg_price": 0.41309094837509497,
+    "historical_avg_demand": -0.048042132181094224
   },
-  "base_value": 2.307532556078271
+  "base_value": 2.3031945788126724
 }

@@ -17,7 +17,23 @@ from sklearn.ensemble import RandomForestRegressor
 
 from . import config, data_prep, evaluate, explain, export, features, synthetic
 
-RF_PARAMS = dict(n_estimators=300, min_samples_leaf=10, max_features=0.6, n_jobs=-1, random_state=config.SEED)
+def monotonic_cst(constraints: dict[str, int] | None = None) -> list[int] | None:
+    """scikit-learn's monotonic_cst list in FEATURE_NAMES order (0 = unconstrained); None when no constraint is set."""
+    constraints = config.MONOTONIC_CONSTRAINTS if constraints is None else constraints
+    if not constraints:
+        return None
+    unknown = set(constraints) - set(config.FEATURE_NAMES)
+    if unknown:
+        raise ValueError(f"MONOTONIC_CONSTRAINTS names unknown features: {sorted(unknown)}")
+    if any(v not in (-1, 1) for v in constraints.values()):
+        raise ValueError("monotonic constraints must be -1 or +1")
+    return [constraints.get(name, 0) for name in config.FEATURE_NAMES]
+
+
+RF_PARAMS = dict(
+    n_estimators=300, min_samples_leaf=10, max_features=0.6, n_jobs=-1, random_state=config.SEED,
+    monotonic_cst=monotonic_cst(),
+)
 
 
 def _write_json(name: str, payload: object, **kwargs) -> None:
@@ -105,6 +121,7 @@ def main() -> None:
         "metrics": metrics,
         "price_response": response,
         "history_months": config.HISTORY_MONTHS,
+        "monotonic_constraints": config.MONOTONIC_CONSTRAINTS,
         "hyperparameters": RF_PARAMS,
         "versions": {"python": platform.python_version(), "scikit_learn": sklearn.__version__},
         "feature_importances": dict(zip(config.FEATURE_NAMES, model.feature_importances_.tolist())),

@@ -1,0 +1,91 @@
+{
+  "unconstrained (current rf-v2)": {
+    "monotonic_cst": {},
+    "test": {
+      "mae": 2.3096063790356562,
+      "rmse": 4.477327836798005,
+      "mape_pct_nonzero": 73.86645707098421,
+      "wape_pct": 78.26873723274605,
+      "r2": 0.29711013975699807,
+      "n": 9342,
+      "n_nonzero": 6930
+    },
+    "price_response": {
+      "products": 1650,
+      "optimum_at_upper_edge_pct": 94.24242424242424,
+      "optimum_at_lower_edge_pct": 0.0,
+      "optimum_interior_pct": 5.757575757575758,
+      "negative_elasticity_pct": 52.18181818181819,
+      "median_elasticity": -0.015340894579235001
+    }
+  },
+  "price decreasing": {
+    "monotonic_cst": {
+      "price": -1
+    },
+    "test": {
+      "mae": 2.306249389648951,
+      "rmse": 4.477869769637063,
+      "mape_pct_nonzero": 73.25092190204913,
+      "wape_pct": 78.15497441905357,
+      "r2": 0.29693997479946477,
+      "n": 9342,
+      "n_nonzero": 6930
+    },
+    "price_response": {
+      "products": 1650,
+      "optimum_at_upper_edge_pct": 95.63636363636364,
+      "optimum_at_lower_edge_pct": 0.0,
+      "optimum_interior_pct": 4.363636363636364,
+      "negative_elasticity_pct": 96.96969696969697,
+      "median_elasticity": -0.2632950871836427
+    }
+  },
+  "price decreasing + competitor_price increasing": {
+    "monotonic_cst": {
+      "price": -1,
+      "competitor_price": 1
+    },
+    "test": {
+      "mae": 2.307316996371162,
+      "rmse": 4.482926837287321,
+      "mape_pct_nonzero": 72.99345027814935,
+      "wape_pct": 78.19115384372401,
+      "r2": 0.2953510809973505,
+      "n": 9342,
+      "n_nonzero": 6930
+    },
+    "price_response": {
+      "products": 1650,
+      "optimum_at_upper_edge_pct": 96.9090909090909,
+      "optimum_at_lower_edge_pct": 0.0,
+      "optimum_interior_pct": 3.090909090909091,
+      "negative_elasticity_pct": 97.03030303030303,
+      "median_elasticity": -0.23446192924729048
+    }
+  },
+  "price dec + competitor inc + historical_avg_demand inc": {
+    "monotonic_cst": {
+      "price": -1,
+      "competitor_price": 1,
+      "historical_avg_demand": 1
+    },
+    "test": {
+      "mae": 2.278278383762932,
+      "rmse": 4.465633314462961,
+      "mape_pct_nonzero": 71.5672333316067,
+      "wape_pct": 77.20708332830309,
+      "r2": 0.3007771601032586,
+      "n": 9342,
+      "n_nonzero": 6930
+    },
+    "price_response": {
+      "products": 1650,
+      "optimum_at_upper_edge_pct": 99.81818181818181,
+      "optimum_at_lower_edge_pct": 0.0,
+      "optimum_interior_pct": 0.18181818181818182,
+      "negative_elasticity_pct": 94.36363636363636,
+      "median_elasticity": -0.053654666876997936
+    }
+  }
+}
