@@ -7,16 +7,28 @@
     "stock_level": 6.0,
     "category_encoded": 33.0,
     "historical_avg_price": 9.899999618530273,
-    "historical_avg_demand": 1.0
+    "historical_avg_demand": 1.0,
+    "demand_lag1": 0.0,
+    "demand_lag2": 0.0,
+    "demand_lag3": 0.0,
+    "demand_mean6": 0.0,
+    "months_since_first_sale": 0.0,
+    "active_share3": 0.0
   },
   "shap_values": {
-    "price": 0.7438330382271348,
-    "competitor_price": -0.23139091434092154,
-    "seasonality": 0.9707917882590427,
-    "stock_level": 0.06049394009451053,
-    "category_encoded": 0.08894400921976985,
-    "historical_avg_price": 0.41309094837509497,
-    "historical_avg_demand": -0.048042132181094224
+    "price": 0.7129366537024591,
+    "competitor_price": -0.1860424009313529,
+    "seasonality": 0.33268413950283593,
+    "stock_level": 0.04670728162751695,
+    "category_encoded": 0.04609256751805123,
+    "historical_avg_price": 0.5645105212817569,
+    "historical_avg_demand": 0.0005711033859846368,
+    "demand_lag1": -0.40543600799942087,
+    "demand_lag2": -0.0030368796756015223,
+    "demand_lag3": -0.0052965485852838464,
+    "demand_mean6": 0.3849167607545801,
+    "months_since_first_sale": 0.8712308589490247,
+    "active_share3": 0.02746918379460654
   },
-  "base_value": 2.3031945788126724
+  "base_value": 2.3052738105517507
 }

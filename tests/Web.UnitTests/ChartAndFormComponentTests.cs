@@ -182,7 +182,7 @@ public class ConstraintBannerTests : BunitContext
     {
         var cut = Banner(new ConstraintInfo(true, PriceBound.Upper, 90m, 110m, true));
 
-        Assert.Contains("Модель обрала б вищу ціну, але ваша політика зміни цін обмежує її.", cut.Markup);
+        Assert.Contains("Система обрала б вищу ціну, але ваша політика зміни цін обмежує її.", cut.Markup);
         Assert.Contains("90,00", cut.Markup);
         Assert.Contains("110,00", cut.Markup);
     }

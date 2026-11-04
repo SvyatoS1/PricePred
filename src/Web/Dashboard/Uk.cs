@@ -111,10 +111,27 @@ public static class Uk
         "category_encoded" => "Категорія товару",
         "historical_avg_price" => "Середня ціна за попередні місяці",
         "historical_avg_demand" => "Середній попит за попередні місяці",
+        "demand_lag1" => "Продажі минулого місяця",
+        "demand_lag2" => "Продажі два місяці тому",
+        "demand_lag3" => "Продажі три місяці тому",
+        "demand_mean6" => "Середні продажі за пів року",
+        "months_since_first_sale" => "Місяців від першого продажу",
+        "active_share3" => "Регулярність продажів",
         _ => name,
     };
 
-    public static string BindingMessage(PriceBound bound) => bound == PriceBound.Upper
-        ? "Модель обрала б вищу ціну, але ваша політика зміни цін обмежує її."
-        : "Модель обрала б нижчу ціну, але ваша політика зміни цін (мінімальна маржа / межі) не дозволяє цього.";
+    public static string BindingMessage(PriceBound bound) => bound switch
+    {
+        PriceBound.Upper => "Система обрала б вищу ціну, але ваша політика зміни цін обмежує її.",
+        PriceBound.VolumeCap => "Вища ціна дала б більший прибуток, але очікуване падіння продажів перевищило б дозволений ліміт.",
+        _ => "Система обрала б нижчу ціну, але ваша політика зміни цін (мінімальна маржа / межі) не дозволяє цього.",
+    };
+
+    /// <summary>Short form of <see cref="BindingMessage"/> for table cells.</summary>
+    public static string BindingLabel(PriceBound bound) => bound switch
+    {
+        PriceBound.Upper => "▲ верхня межа",
+        PriceBound.VolumeCap => "▲ ліміт обсягу",
+        _ => "▼ нижня межа",
+    };
 }

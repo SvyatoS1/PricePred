@@ -191,8 +191,20 @@ kaggle datasets download -d olistbr/brazilian-ecommerce -p ./raw --unzip
 The pipeline looks for the CSVs in `PRICEPRED_OLIST_DIR`, then `data/`, then `ml/data/raw/`; all three are git-ignored.
 
 The feature order (`price, competitor_price, seasonality, stock_level, category_encoded, historical_avg_price,
-historical_avg_demand`) is defined in `ml/training/pricepred_ml/config.py` **and**
-`src/Application/Pricing/FeatureVector.cs`; a pytest checks they match. Changing it requires retraining, which bumps `ModelVersion`.
+historical_avg_demand, demand_lag1, demand_lag2, demand_lag3, demand_mean6, months_since_first_sale, active_share3`) is defined in
+`ml/training/pricepred_ml/config.py` **and** `src/Application/Pricing/FeatureVector.cs`; a pytest checks they match. Changing it
+requires retraining, which bumps `ModelVersion`. The past-sales features are computed twice, by `add_lag_features` for training and
+`ProductSignalsProvider` for inference, and both are tested against the same known values.
+
+**How a price is chosen.** The forest forecasts how much a product will sell at its current price. It is not asked what happens at
+other prices, because it learned "price" from comparing products with each other. That comes from an **elasticity measured per
+category** from each product's own price changes (`pricepred_ml/elasticity.py`, training months only, shipped in `model_meta.json`):
+`d(p) = d(p0) * (p/p0)^e`. The optimizer then takes the most profitable price within the corridor, capped so that expected units
+fall by at most `Pricing:MaxVolumeLoss` (default 5%; 1 switches it off). That cap is a business rule, not a finding about demand.
+It only shapes the recommendation: a manager may enter a higher price, and the guardrails still check every price.
+Because the forecast only scales the curve, the price depends on cost, elasticity and limits, while the forecast decides expected
+volume. The SHAP chart explains that forecast. `experiments/model_improvement.py` and `experiments/learning_curve.py` hold the
+evidence on Olist; `experiments/dunnhumby_method_check.py` repeats the method on data with real price changes.
 
 The forest is trained with **monotonic constraints** (`MONOTONIC_CONSTRAINTS` in `config.py`): predicted demand may never
 rise when the product's own price rises, nor fall when a competitor's price rises. This is a training-time restriction only

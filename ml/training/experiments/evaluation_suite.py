@@ -1,11 +1,12 @@
 """
-Full evaluation: configurations A / B / C of the Random Forest against three baselines, repeated over independent seeds,
+Full evaluation: configurations A / B / C / D of the Random Forest against baselines, repeated over independent seeds,
 with ONE shared procedure and ONE shared temporal split.
 
   A  RF, 5 features (price, competitor_price, seasonality, stock_level, category_encoded)
   B  RF, 7 features (A + historical_avg_price + historical_avg_demand)
-  C  RF, 7 features + monotonic constraints (price decreasing, competitor_price increasing)   <- the production model
-  Baselines: naive forecast (last month; and the 3-month mean), linear regression, gradient boosting (7 features each)
+  C  RF, 7 features + monotonic constraints (price decreasing, competitor_price increasing)
+  D  RF, 13 features (C + past sales) + monotonic constraints                                 <- the production forecast
+  Baselines: naive forecast (last month; and the 3-month mean), linear regression and gradient boosting (on 7 and on 13 features)
 
 What changes between runs ("independent runs"): the seed that drives (1) the synthetic layer (competitor prices, simulated
 stock, product costs) and (2) every model's own randomness. What never changes: the real Olist panel, the cutoff
@@ -13,9 +14,10 @@ stock, product costs) and (2) every model's own randomness. What never changes: 
 synthetic features, so differences between models are paired.
 
 Metrics on the test months: MAE, RMSE, R2, MAPE (over months with demand > 0; undefined at zero) and the share of
-recommendations that land exactly on an edge of the feasible price corridor. The latter replicates the C# optimizer
-(PriceGuardrailService.ComputeFeasibleBounds + a 1.00-step grid that always includes both ends and the current price)
-for every product's latest month; it is not defined for the naive forecasts (they have no price response).
+recommendations that would land exactly on an edge of the feasible price corridor IF each model's own price response chose the
+price (PriceGuardrailService.ComputeFeasibleBounds + a 1.00-step grid that always includes both ends and the current price), for
+every product's latest month; it is not defined for the naive forecasts (they have no price response). This is why production no
+longer prices this way: it now moves along a measured elasticity (see PriceOptimizer and dunnhumby_comparison.md).
 
     cd ml/training && ../.venv/Scripts/python -u experiments/evaluation_suite.py [n_seeds]
 """
@@ -38,20 +40,23 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 from pricepred_ml import config, data_prep, evaluate, features, synthetic
-from pricepred_ml.train import RF_PARAMS, monotonic_cst
+from pricepred_ml.train import RF_PARAMS
 
 HERE = Path(__file__).parent
 FEATS5 = config.FEATURE_NAMES[:5]
-FEATS7 = config.FEATURE_NAMES
-NUMERIC7 = [f for f in FEATS7 if f != "category_encoded"]
+FEATS7 = config.FEATURE_NAMES[:7]   # the v2 contract
+FEATS13 = config.FEATURE_NAMES      # the v3 contract: production
 STEP, MIN_MARGIN, MAX_CHANGE = 1.00, 0.15, 0.10
 
 MODELS = [  # (key, display name, feature set label)
     ("A", "RF A - 5 features", "5"),
     ("B", "RF B - 7 features", "7"),
     ("C", "RF C - 7 features + monotonic", "7"),
+    ("D", "RF D - 13 features + monotonic (production)", "13"),
     ("GB", "Gradient boosting", "7"),
+    ("GB13", "Gradient boosting", "13"),
     ("LR", "Linear regression", "7"),
+    ("LR13", "Linear regression", "13"),
     ("NAIVE_LAST", "Naive: last month", "-"),
     ("NAIVE_MEAN3", "Naive: 3-month mean", "-"),
 ]
@@ -62,9 +67,10 @@ def log(msg: str) -> None:
 
 
 # ----------------------------------------------------------------------------- models
-def random_forest(seed: int, constrained: bool) -> RandomForestRegressor:
-    """Same hyperparameters as production (RF_PARAMS); only the seed and the monotonic constraints differ per configuration."""
-    return RandomForestRegressor(**{**RF_PARAMS, "random_state": seed, "monotonic_cst": monotonic_cst() if constrained else None})
+def random_forest(seed: int, names: list[str], constrained: bool) -> RandomForestRegressor:
+    """Same hyperparameters as production (RF_PARAMS); only the seed, the inputs and the monotonic constraints differ per configuration."""
+    constraints = [config.MONOTONIC_CONSTRAINTS.get(n, 0) for n in names] if constrained else None
+    return RandomForestRegressor(**{**RF_PARAMS, "random_state": seed, "monotonic_cst": constraints})
 
 
 def gradient_boosting(seed: int) -> HistGradientBoostingRegressor:
@@ -73,10 +79,10 @@ def gradient_boosting(seed: int) -> HistGradientBoostingRegressor:
                                          l2_regularization=1.0, random_state=seed)
 
 
-def linear_regression():
+def linear_regression(names: list[str]):
     # a linear model cannot use an arbitrary integer category code: one-hot it (same information, usable form)
     pre = ColumnTransformer([
-        ("num", StandardScaler(), NUMERIC7),
+        ("num", StandardScaler(), [f for f in names if f != "category_encoded"]),
         ("cat", OneHotEncoder(handle_unknown="ignore"), ["category_encoded"]),
     ])
     return make_pipeline(pre, LinearRegression())
@@ -156,7 +162,7 @@ def run_seed(panel: pd.DataFrame, seed: int) -> dict[str, dict[str, float]]:
     latest_in_test = latest[latest["period"] >= extras["cutoff"]]
     base = latest_in_test.loc[latest_in_test.index.intersection(catalog.index)]
 
-    X5, X7 = table[FEATS5].to_numpy(dtype=np.float32), table[FEATS7].to_numpy(dtype=np.float32)
+    matrix = {len(n): table[n].to_numpy(dtype=np.float32) for n in (FEATS5, FEATS7, FEATS13)}
     out: dict[str, dict[str, float]] = {}
 
     def record(key: str, pred_test: np.ndarray, predict=None, feature_names=None) -> None:
@@ -166,17 +172,20 @@ def run_seed(panel: pd.DataFrame, seed: int) -> dict[str, dict[str, float]]:
             row.update(boundary_share(predict, base, catalog, feature_names))
         out[key] = row
 
-    # A, B, C: Random Forests
-    for key, X, names, constrained in (("A", X5, FEATS5, False), ("B", X7, FEATS7, False), ("C", X7, FEATS7, True)):
-        model = random_forest(seed, constrained).fit(X[train], y_train)
+    # A, B, C, D: Random Forests
+    for key, names, constrained in (("A", FEATS5, False), ("B", FEATS7, False), ("C", FEATS7, True), ("D", FEATS13, True)):
+        X = matrix[len(names)]
+        model = random_forest(seed, names, constrained).fit(X[train], y_train)
         record(key, model.predict(X[test]), model.predict, names)
 
-    gb = gradient_boosting(seed).fit(X7[train], y_train)
-    record("GB", gb.predict(X7[test]), gb.predict, FEATS7)
+    for suffix, names in (("", FEATS7), ("13", FEATS13)):
+        X = matrix[len(names)]
+        gb = gradient_boosting(seed).fit(X[train], y_train)
+        record("GB" + suffix, gb.predict(X[test]), gb.predict, names)
 
-    lr = linear_regression().fit(table.loc[train, FEATS7], y_train)
-    record("LR", lr.predict(table.loc[test, FEATS7]),
-           lambda m: lr.predict(pd.DataFrame(m, columns=FEATS7)), FEATS7)
+        lr = linear_regression(names).fit(table.loc[train, names], y_train)
+        record("LR" + suffix, lr.predict(table.loc[test, names]),
+               lambda m, lr=lr, names=names: lr.predict(pd.DataFrame(m, columns=names)), names)
 
     record("NAIVE_LAST", naive_last[test])
     record("NAIVE_MEAN3", naive_mean3[test])
@@ -203,7 +212,7 @@ def markdown_table(runs: list[dict]) -> str:
         f"Test set: {runs[0]['_split']['n_test']} product-months (temporal split at {config.TRAIN_FRACTION:.0%} of calendar months), "
         f"{n} independent runs, mean ± sample std.",
         "",
-        "| Model | Features | MAE ↓ | RMSE ↓ | R² ↑ | MAPE % ↓ (demand>0) | At corridor edge % |",
+        "| Model | Features | MAE ↓ | RMSE ↓ | R² ↑ | MAPE % ↓ (demand>0) | Edge % if its price response chose the price |",
         "|---|:-:|---:|---:|---:|---:|---:|",
     ]
     for key, name, feats in MODELS:
@@ -211,12 +220,14 @@ def markdown_table(runs: list[dict]) -> str:
         lines.append(
             f"| {name} | {feats} | {fmt(col('mae'), 3)} | {fmt(col('rmse'), 3)} | {fmt(col('r2'), 3)} | "
             f"{fmt(col('mape_pct_nonzero'), 1)} | {fmt(col('boundary_pct'), 1)} |")
+    lines += ["", "Production no longer lets the forest choose the price, so the last column is not what the dashboard shows: it is the reason why."]
     return "\n".join(lines)
 
 
 def paired_table(runs: list[dict]) -> str:
-    pairs = [("B", "A", "7 features vs 5 features"), ("C", "B", "monotonic constraints vs none"),
-             ("C", "GB", "production RF vs gradient boosting"), ("C", "NAIVE_MEAN3", "production RF vs 3-month-mean naive")]
+    pairs = [("B", "A", "7 features vs 5 features"), ("C", "B", "monotonic constraints vs none"), ("D", "C", "past sales vs none"),
+             ("D", "GB13", "production RF vs gradient boosting, same inputs"), ("D", "LR13", "production RF vs linear regression, same inputs"),
+             ("D", "NAIVE_LAST", "production RF vs last-month naive"), ("D", "NAIVE_MEAN3", "production RF vs 3-month-mean naive")]
     lines = ["| Paired difference (first − second) | ΔMAE | ΔRMSE | ΔR² | wins (lower MAE) |", "|---|---:|---:|---:|---:|"]
     for a, b, label in pairs:
         d = {m: [r[a][m] - r[b][m] for r in runs] for m in ("mae", "rmse", "r2")}

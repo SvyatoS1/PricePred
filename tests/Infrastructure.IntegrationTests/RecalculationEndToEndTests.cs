@@ -102,7 +102,7 @@ public class RecalculationPerformanceTests(ITestOutputHelper output)
         var categories = meta.CategoryEncoding.Keys.ToArray();
         var generator = new RecommendationGenerator(
             new PriceOptimizer(1m), new FeatureVectorBuilder(meta.SeasonalityByMonth, meta.CategoryEncoding),
-            forecast, new PriceGuardrailService(), JsonShapProvider.Empty, meta.ModelVersion);
+            forecast, new PriceGuardrailService(), JsonShapProvider.Empty, meta.Elasticities, meta.ModelVersion);
 
         var rng = new Random(42);
         var catalog = Enumerable.Range(0, CatalogSize).Select(_ =>

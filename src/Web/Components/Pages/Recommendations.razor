@@ -81,7 +81,7 @@
                                     @if (item.ConstraintBound is { } bound)
                                     {
                                         <span class="badge limit" title="@Uk.BindingMessage(bound)">
-                                            <span aria-hidden="true">@(bound == PriceBound.Upper ? "▲" : "▼")</span> @(bound == PriceBound.Upper ? "верхня межа" : "нижня межа")
+                                            @Uk.BindingLabel(bound)
                                         </span>
                                     }
                                 </td>

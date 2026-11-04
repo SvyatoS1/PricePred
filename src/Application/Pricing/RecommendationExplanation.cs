@@ -7,7 +7,7 @@ namespace PricePred.Application.Pricing;
 /// <summary>
 /// Builds the explanation document stored with every recommendation (column ShapValuesJson):
 /// <code>{ "shap": { "price": 0.1, ... } | null,
-///        "constraint": { "isBinding": true, "bound": "upper"|"lower"|null, "lowerBound": 90.00, "upperBound": 110.00, "isFeasible": true } }</code>
+///        "constraint": { "isBinding": true, "bound": "upper"|"lower"|"volumecap"|null, "lowerBound": 90.00, "upperBound": 110.00, "isFeasible": true } }</code>
 /// "shap" holds the values pre-computed by ml/training (never recomputed here); "constraint" tells the dashboard whether
 /// the price-change policy, not the model, decided the price ("the model would prefer a higher price, but ... limits it").
 /// </summary>

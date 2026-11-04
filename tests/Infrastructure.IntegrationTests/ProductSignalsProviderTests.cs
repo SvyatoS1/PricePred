@@ -180,4 +180,97 @@ public class ProductSignalsProviderTests(DatabaseFixture db)
         Assert.Equal(42m, map[a.Id].CompetitorPrice);
         Assert.Null(map[b.Id].CompetitorPrice);
     }
+
+    // ---- past sales: the same definitions as add_lag_features in ml/training (AsOf is June 2026) ----
+
+    private async Task<PricePred.Application.Common.Models.PastSales> PastSalesAsync(params (int Year, int Month, int Units)[] sales)
+    {
+        var product = await AddProductAsync();
+        await using (var ctx = db.AppContext())
+        {
+            ctx.SalesRecords.AddRange(sales.Select(x => new SalesRecord
+                { ProductId = product.Id, SaleDate = Utc(x.Year, x.Month, 3), Quantity = x.Units, Price = 10m }));
+            await ctx.SaveChangesAsync();
+        }
+        return (await FullSignalsForAsync(product)).PastSales!;
+    }
+
+    [RequiresDockerFact]
+    public async Task PastSales_KnownValues_LongHistoryWithAGap()
+    {
+        // units per month going back from May: 7, 0 (April), 5, 1, 1, 1, and 100 in Nov 2025, just outside six months
+        var past = await PastSalesAsync((2025, 11, 100), (2025, 12, 1), (2026, 1, 1), (2026, 2, 1), (2026, 3, 5), (2026, 5, 7));
+
+        Assert.Equal(7f, past.Lag1);
+        Assert.Equal(0f, past.Lag2);
+        Assert.Equal(5f, past.Lag3);
+        Assert.Equal((7f + 0f + 5f + 1f + 1f + 1f) / 6f, past.Mean6);
+        Assert.Equal(7f, past.MonthsSinceFirstSale);
+        Assert.Equal(2f / 3f, past.ActiveShare3);
+    }
+
+    [RequiresDockerFact]
+    public async Task PastSales_ShortHistory_CountsOnlyMonthsSinceTheFirstSale()
+    {
+        var past = await PastSalesAsync((2026, 4, 6), (2026, 5, 2));
+
+        Assert.Equal(2f, past.Lag1);
+        Assert.Equal(6f, past.Lag2);
+        Assert.Equal(0f, past.Lag3);            // before the first sale
+        Assert.Equal(4f, past.Mean6);           // (2 + 6) / 2 months, not / 6
+        Assert.Equal(2f, past.MonthsSinceFirstSale);
+        Assert.Equal(1f, past.ActiveShare3);
+    }
+
+    [RequiresDockerFact]
+    public async Task PastSales_SeveralRecordsInAMonth_AreSummed_AndTheCurrentMonthIsIgnored()
+    {
+        var past = await PastSalesAsync((2026, 5, 2), (2026, 5, 3), (2026, 6, 900));
+
+        Assert.Equal(5f, past.Lag1);
+        Assert.Equal(1f, past.MonthsSinceFirstSale);
+    }
+
+    [RequiresDockerFact]
+    public async Task PastSales_FirstSaleInTheCurrentMonth_MeansNoHistoryYet()
+    {
+        Assert.Equal(PricePred.Application.Common.Models.PastSales.None, await PastSalesAsync((2026, 6, 4)));
+    }
+
+    [RequiresDockerFact]
+    public async Task PastSales_NoSalesAtAll_MeansNoHistory()
+    {
+        Assert.Equal(PricePred.Application.Common.Models.PastSales.None, (await FullSignalsForAsync(await AddProductAsync())).PastSales);
+    }
+
+    [RequiresDockerFact]
+    public async Task PastSales_StoppedSellingLongAgo_RealZerosWithItsFullAge()
+    {
+        var past = await PastSalesAsync((2024, 6, 50));
+
+        Assert.Equal(0f, past.Lag1);
+        Assert.Equal(0f, past.Mean6);
+        Assert.Equal(24f, past.MonthsSinceFirstSale);
+        Assert.Equal(0f, past.ActiveShare3);
+    }
+
+    [RequiresDockerFact]
+    public async Task VolumeCapBound_FitsTheColumnAndSurvivesARoundTrip()
+    {
+        var product = await AddProductAsync();
+        var id = Guid.NewGuid();
+        await using (var ctx = db.AppContext())
+        {
+            ctx.PriceRecommendations.Add(new PriceRecommendation
+            {
+                Id = id, ProductId = product.Id, BasePrice = 100m, RecommendedPrice = 103m, PredictedDemand = 5f,
+                ElasticityCoefficient = -1.46m, Status = PricePred.Domain.Enums.RecommendationStatus.PendingReview,
+                ConstraintBound = PricePred.Domain.Enums.PriceBound.VolumeCap, CreatedAt = DateTime.UtcNow,
+            });
+            await ctx.SaveChangesAsync();
+        }
+
+        await using var read = db.AppContext();
+        Assert.Equal(PricePred.Domain.Enums.PriceBound.VolumeCap, read.PriceRecommendations.Single(r => r.Id == id).ConstraintBound);
+    }
 }

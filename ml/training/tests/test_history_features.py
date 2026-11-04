@@ -27,6 +27,8 @@ def frame(demand, price, product="p1") -> pd.DataFrame:
 def test_history_months_match_the_csharp_constant():
     source = FEATURE_VECTOR_CS.read_text(encoding="utf-8")
     assert f"HistoryMonths = {config.HISTORY_MONTHS}" in source
+    assert f"LongHistoryMonths = {config.LONG_HISTORY_MONTHS}" in source
+    assert f"ActivityMonths = {config.ACTIVITY_MONTHS}" in source
 
 
 def test_known_values_demand_mean_and_unit_weighted_price_over_previous_three_months():
@@ -146,3 +148,53 @@ def test_feature_table_carries_the_history_columns_without_nans():
     assert {"historical_avg_price", "historical_avg_demand"} <= set(table.columns)
     assert not table[config.FEATURE_NAMES].isna().any().any()
     assert (table["historical_avg_demand"] >= 0).all()
+
+
+# ---- past-sales features: the same known values are asserted against ProductSignalsProvider in the .NET tests ----
+
+def lagged(demand, product="p1") -> pd.DataFrame:
+    return features.add_lag_features(frame(demand=demand, price=[10.0] * len(demand), product=product))
+
+
+def test_lags_are_the_units_of_earlier_months_and_zero_before_the_first_sale():
+    out = lagged([5, 0, 7, 9])
+
+    assert out[["demand_lag1", "demand_lag2", "demand_lag3"]].iloc[3].tolist() == [7, 0, 5]
+    assert out[["demand_lag1", "demand_lag2", "demand_lag3"]].iloc[1].tolist() == [5, 0, 0]
+    assert out[["demand_lag1", "demand_lag2", "demand_lag3"]].iloc[0].tolist() == [0, 0, 0]
+
+
+def test_mean6_covers_only_the_months_that_exist_and_at_most_six():
+    out = lagged([6, 0, 3, 1, 1, 1, 1, 100, 50])
+
+    assert out["demand_mean6"].iloc[0] == 0.0
+    assert out["demand_mean6"].iloc[2] == 3.0                     # (6 + 0) / 2, not / 6
+    assert out["demand_mean6"].iloc[6] == (6 + 0 + 3 + 1 + 1 + 1) / 6
+    assert out["demand_mean6"].iloc[7] == (0 + 3 + 1 + 1 + 1 + 1) / 6   # the first month has left the window
+
+
+def test_active_share_ignores_months_before_the_first_sale():
+    out = lagged([5, 0, 7, 0, 0, 0])
+
+    assert out["active_share3"].iloc[0] == 0.0
+    assert out["active_share3"].iloc[1] == 1.0        # one prior month, with sales
+    assert out["active_share3"].iloc[2] == 0.5
+    assert out["active_share3"].iloc[3] == 2 / 3
+    assert out["active_share3"].iloc[5] == 1 / 3      # the sale of 7 is still inside the window
+
+
+def test_months_since_first_sale_counts_from_zero_per_product():
+    both = pd.concat([frame([5, 0, 7], [10] * 3, "p1"), frame([1, 1], [10] * 2, "p2")]).reset_index(drop=True)
+
+    assert features.add_lag_features(both)["months_since_first_sale"].tolist() == [0, 1, 2, 0, 1]
+
+
+def test_past_sales_never_leak_between_products_or_from_the_current_month():
+    a = lagged([5, 6, 7], product="a")
+    both = features.add_lag_features(pd.concat([frame([5, 6, 7], [10] * 3, "a"), frame([100, 200], [10] * 2, "b")]).reset_index(drop=True))
+    changed = features.add_lag_features(frame([5, 6, 9999], [10] * 3, "a"))
+
+    cols = ["demand_lag1", "demand_lag2", "demand_lag3", "demand_mean6", "active_share3"]
+    assert (both[both["product_id"] == "a"][cols].to_numpy() == a[cols].to_numpy()).all()
+    assert both[both["product_id"] == "b"]["demand_lag1"].tolist() == [0, 100]
+    assert (changed[cols].iloc[2].to_numpy() == a[cols].iloc[2].to_numpy()).all()

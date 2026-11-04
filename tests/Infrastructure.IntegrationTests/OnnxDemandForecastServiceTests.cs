@@ -1,3 +1,4 @@
+using PricePred.Application.Common.Models;
 using PricePred.Application.Pricing;
 using PricePred.Domain.Entities;
 using PricePred.Infrastructure.Ml;
@@ -72,9 +73,9 @@ public class OnnxDemandForecastServiceTests
             MinMarginThreshold = 0.15m, MaxPriceChangePercent = 0.10m,
         };
         var baseFeatures = builder.Build(product.CurrentPrice, 98m, new DateOnly(2018, 5, 1), stockLevel: 12, product.Category,
-            historicalAvgPrice: 99m, historicalAvgDemand: 4.5f);
+            historicalAvgPrice: 99m, historicalAvgDemand: 4.5f, new PastSales(5f, 4f, 3f, 4.5f, 8f, 1f));
 
-        var rec = new PriceOptimizer(priceStep: 1m).OptimizePrice(product, baseFeatures, forecast);
+        var rec = new PriceOptimizer(priceStep: 1m).OptimizePrice(product, baseFeatures, forecast, metadata.Elasticities.For(product.Category));
 
         Assert.InRange(rec.RecommendedPrice, product.MinPrice, product.MaxPrice);
         Assert.True(rec.PredictedDemand >= 0f);

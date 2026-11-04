@@ -16,10 +16,16 @@ public static class ModelArtifactsLoader
         var categories = Deserialize<Dictionary<string, int>>(Path.Combine(modelDirectory, CategoryEncodingFileName));
 
         var seasonality = meta.SeasonalityByMonth.ToDictionary(kv => int.Parse(kv.Key, System.Globalization.CultureInfo.InvariantCulture), kv => (float)kv.Value);
-        var metadata = new ModelMetadata(meta.ModelVersion, meta.FeatureNames, seasonality, categories);
-        metadata.EnsureCompatibleWithFeatureContract();
+        var feature = new ModelMetadata(meta.ModelVersion, meta.FeatureNames, seasonality, categories, NoElasticities);
+        feature.EnsureCompatibleWithFeatureContract(); // first: a model from an older schema has no elasticities to read
+
+        var measured = meta.PriceElasticity
+            ?? throw new InvalidOperationException($"'{MetaFileName}' has no price_elasticity. Retrain the model.");
+        var metadata = feature with { Elasticities = new CategoryElasticities(measured.Overall, measured.ByCategory) };
         return metadata;
     }
+
+    private static readonly CategoryElasticities NoElasticities = new(-1d, new Dictionary<string, double>());
 
     private static T Deserialize<T>(string path)
     {
@@ -31,5 +37,10 @@ public static class ModelArtifactsLoader
     private sealed record MetaFile(
         [property: JsonPropertyName("model_version")] string ModelVersion,
         [property: JsonPropertyName("feature_names")] List<string> FeatureNames,
-        [property: JsonPropertyName("seasonality_by_month")] Dictionary<string, double> SeasonalityByMonth);
+        [property: JsonPropertyName("seasonality_by_month")] Dictionary<string, double> SeasonalityByMonth,
+        [property: JsonPropertyName("price_elasticity")] ElasticityFile? PriceElasticity);
+
+    private sealed record ElasticityFile(
+        [property: JsonPropertyName("overall")] double Overall,
+        [property: JsonPropertyName("by_category")] Dictionary<string, double> ByCategory);
 }

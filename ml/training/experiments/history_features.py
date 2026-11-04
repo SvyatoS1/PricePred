@@ -29,7 +29,7 @@ from pricepred_ml.train import RF_PARAMS
 OUT = Path(__file__).with_name("history_features_results.json")
 WINDOWS = [3, 6, 12, 0]  # 0 = expanding (all prior months)
 BASE = config.FEATURE_NAMES[:5]   # the original 5-feature contract (v1), kept here as the experiment's baseline
-HIST = config.FEATURE_NAMES[5:]   # historical_avg_price, historical_avg_demand
+HIST = config.FEATURE_NAMES[5:7]   # historical_avg_price, historical_avg_demand
 BAND, STEPS, COST_RATIO = 0.10, 21, 0.6
 history_features = features.add_history_features  # the production implementation, so the experiment cannot drift from it
 

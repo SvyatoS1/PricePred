@@ -15,7 +15,7 @@ import numpy as np
 import sklearn
 from sklearn.ensemble import RandomForestRegressor
 
-from . import config, data_prep, evaluate, explain, export, features, synthetic
+from . import config, data_prep, elasticity, evaluate, explain, export, features, synthetic
 
 def monotonic_cst(constraints: dict[str, int] | None = None) -> list[int] | None:
     """scikit-learn's monotonic_cst list in FEATURE_NAMES order (0 = unconstrained); None when no constraint is set."""
@@ -71,6 +71,10 @@ def main() -> None:
     print(f"  price response (+/-10% band): optimum on upper edge for {response['optimum_at_upper_edge_pct']:.0f}% of products, "
           f"interior {response['optimum_interior_pct']:.0f}%; elasticity<0 for {response['negative_elasticity_pct']:.0f}%")
 
+    measured = elasticity.estimate(panel, extras["cutoff"])
+    print(f"  measured elasticity: overall {measured['overall']:.2f} (se {measured['overall_se']:.2f}, {measured['rows']} product-months); "
+          f"on the test months {measured['test_months']:.2f}; {len(measured['by_category'])} categories")
+
     joblib.dump(model, config.MODELS_DIR / "random_forest_demand_model.pkl")
 
     onnx_path = config.MODELS_DIR / "demand_forecast_model.onnx"
@@ -120,6 +124,7 @@ def main() -> None:
         "seasonality_by_month": {str(k): v for k, v in extras["seasonality_by_month"].items()},
         "metrics": metrics,
         "price_response": response,
+        "price_elasticity": measured,
         "history_months": config.HISTORY_MONTHS,
         "monotonic_constraints": config.MONOTONIC_CONSTRAINTS,
         "hyperparameters": RF_PARAMS,

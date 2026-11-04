@@ -140,6 +140,14 @@ both sides and bump `ModelVersion`.
 
 ## 6. Core algorithm (Application layer, already designed — implement as-is)
 
+> **Superseded (owner decision, 2026-11-04):** the forest learned "price" from comparing products with each other, so its
+> demand curve put the optimum on the top edge for ~97% of products. `PriceOptimizer` now asks the forest once, at the current
+> price, and moves along the category's measured elasticity: `d(p) = d(p0) * (p/p0)^e` (`ml/training/pricepred_ml/elasticity.py`,
+> shipped in `model_meta.json`). `ElasticityCoefficient` stores that measured value. Raises are also capped so expected units fall
+> by at most `Pricing:MaxVolumeLoss` (default 5%): a business rule shaping the recommendation, not a guardrail, and flagged as
+> `PriceBound.VolumeCap`. The feature vector is 13 long (schema v3, `FeatureVector.Names`): the original 7 plus past-sales features.
+> The snippet is kept for reference only.
+
 ```csharp
 // Price search + elasticity — grid search because the RF demand function is
 // piecewise-constant, so no closed-form optimum exists.

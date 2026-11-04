@@ -24,6 +24,9 @@ public sealed class PricingOptions
     /// <summary>Grid step of the price search, in the product's currency.</summary>
     public decimal PriceStep { get; set; } = PriceOptimizer.DefaultPriceStep;
 
+    /// <summary>Largest expected drop in units a recommended raise may cause, as a fraction; 1 switches the limit off.</summary>
+    public decimal MaxVolumeLoss { get; set; } = PriceOptimizer.DefaultMaxVolumeLoss;
+
     public int MaxDegreeOfParallelism { get; set; } = Environment.ProcessorCount;
     public int BatchSize { get; set; } = 500;
 }
@@ -55,7 +58,7 @@ public static class DependencyInjection
             MaxDegreeOfParallelism = pricing.MaxDegreeOfParallelism,
             BatchSize = pricing.BatchSize,
         });
-        services.AddSingleton(new PriceOptimizer(pricing.PriceStep));
+        services.AddSingleton(new PriceOptimizer(pricing.PriceStep, pricing.MaxVolumeLoss));
         services.AddSingleton<IPriceGuardrailService, PriceGuardrailService>();
 
         // ML artifacts are resolved lazily (first use), so the web app can start before a model exists;
@@ -76,6 +79,7 @@ public static class DependencyInjection
             sp.GetRequiredService<IDemandForecastService>(),
             sp.GetRequiredService<IPriceGuardrailService>(),
             sp.GetRequiredService<IShapProvider>(),
+            sp.GetRequiredService<ModelMetadata>().Elasticities,
             sp.GetRequiredService<ModelMetadata>().ModelVersion));
 
         var lockout = configuration.GetSection("Auth").Get<LoginLockoutOptions>() ?? new LoginLockoutOptions();

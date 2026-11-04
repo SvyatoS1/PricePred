@@ -155,7 +155,7 @@ else
                                 <td class="num strong">@(r.DecidedPrice is { } p ? Uk.Price(p) : "—")</td>
                                 <td><StatusBadge Status="r.Status" /></td>
                                 <td>@(r.DecidedAt is { } at ? Uk.DateTime(at) : "—")</td>
-                                <td>@(r.ConstraintBound is { } b ? (b == PriceBound.Upper ? "▲ верхня межа" : "▼ нижня межа") : "")</td>
+                                <td>@(r.ConstraintBound is { } b ? Uk.BindingLabel(b) : "")</td>
                             </tr>
                         }
                     </tbody>
