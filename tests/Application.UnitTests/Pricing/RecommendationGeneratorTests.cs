@@ -137,11 +137,11 @@ public class RecommendationGeneratorTests
     [Fact]
     public void Generate_PassesThePastSalesFromTheSignals()
     {
-        var past = new PastSales(1f, 2f, 3f, 4.5f, 9f, 0.5f);
+        var past = new PastSales(1f, 2f, 3f, 4.5f, 9f, 0.5f, 2f);
 
         Sut().Generate(Product(current: 12m), new ProductSignals(11m, 30f, 11.4m, 6.5f, past), AsOf);
 
-        Assert.Equal(new[] { 1f, 2f, 3f, 4.5f, 9f, 0.5f }, _seenFeatures[0].Skip(FeatureVector.DemandLag1Index));
+        Assert.Equal(new[] { 1f, 2f, 3f, 4.5f, 9f, 0.5f, 2f }, _seenFeatures[0].Skip(FeatureVector.DemandLag1Index));
     }
 
     [Fact]

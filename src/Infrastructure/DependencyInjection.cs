@@ -5,10 +5,12 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using PricePred.Application.Administration;
+using PricePred.Application.Competitors;
 using PricePred.Application.Common.Interfaces;
 using PricePred.Application.Dynamics;
 using PricePred.Application.Pricing;
 using PricePred.Application.Recommendations;
+using PricePred.Infrastructure.Competitors;
 using PricePred.Infrastructure.Dynamics;
 using PricePred.Infrastructure.Identity;
 using PricePred.Infrastructure.Jobs;
@@ -97,7 +99,42 @@ public static class DependencyInjection
         services.AddScoped<PriceRecalculationJob>();
 
         AddDynamics(services, configuration);
+        AddCompetitorPrices(services, configuration);
         return services;
+    }
+
+    /// <summary>Competitor price collection: the source selected by CompetitorPrices:Mode, the use case and its job.</summary>
+    private static void AddCompetitorPrices(IServiceCollection services, IConfiguration configuration)
+    {
+        var options = configuration.GetSection("CompetitorPrices").Get<CompetitorPriceOptions>() ?? new CompetitorPriceOptions();
+        options.Validate();
+        services.AddSingleton(options);
+        services.AddScoped<ICompetitorPriceRepository, CompetitorPriceRepository>();
+        services.AddScoped<CollectCompetitorPricesUseCase>();
+        services.AddScoped<CompetitorPriceScraperJob>();
+
+        if (options.IsWeb)
+        {
+            services.AddHttpClient(WebCompetitorPriceSource.HttpClientName, c =>
+                {
+                    c.Timeout = options.Timeout;
+                    c.DefaultRequestHeaders.UserAgent.ParseAdd(options.UserAgent);
+                    c.DefaultRequestHeaders.AcceptLanguage.ParseAdd("uk");
+                })
+                .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+                {
+                    AutomaticDecompression = System.Net.DecompressionMethods.All,
+                    MaxAutomaticRedirections = 3,
+                    UseCookies = false,
+                });
+            services.AddSingleton<ICompetitorPriceSource, WebCompetitorPriceSource>();
+        }
+        else
+        {
+            // Off still needs a source for the use case to resolve; the job itself is not scheduled.
+            services.AddSingleton<ICompetitorPriceSource, SimulatedCompetitorPriceSource>(
+                sp => new SimulatedCompetitorPriceSource(sp.GetRequiredService<TimeProvider>()));
+        }
     }
 
     /// <summary>Dynamics 365 sync: the outbox, import, delivery jobs, and the client selected by Dynamics:Mode.</summary>
@@ -179,6 +216,13 @@ public static class DependencyInjection
             DynamicsPushJob.RecurringJobId, j => j.RunAsync(CancellationToken.None), Cron.Minutely());
         jobs.AddOrUpdate<DynamicsPriceImportJob>(
             DynamicsPriceImportJob.RecurringJobId, j => j.RunAsync(CancellationToken.None), dynamics.ImportCron);
+
+        var competitors = configuration.GetSection("CompetitorPrices").Get<CompetitorPriceOptions>() ?? new CompetitorPriceOptions();
+        if (competitors.IsOff)
+            jobs.RemoveIfExists(CompetitorPriceScraperJob.RecurringJobId);
+        else
+            jobs.AddOrUpdate<CompetitorPriceScraperJob>(
+                CompetitorPriceScraperJob.RecurringJobId, j => j.RunAsync(CancellationToken.None), competitors.Cron);
     }
 
     /// <summary>

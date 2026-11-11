@@ -51,7 +51,19 @@ public class OnnxDemandForecastServiceTests
         using var sut = new OnnxDemandForecastService(ModelFixture.ModelPath);
 
         Assert.Throws<ArgumentException>(() => sut.PredictDemand(new float[] { 1f, 2f, 3f }));
+        Assert.Throws<ArgumentException>(() => sut.PredictDemand(new float[13]));   // schema v3, before demand_last_7_days
         Assert.Throws<ArgumentNullException>(() => sut.PredictDemand(null!));
+    }
+
+    [RequiresModelFact]
+    public void TheExportedModel_DeclaresAnInputAsWideAsTheFeatureContract()
+    {
+        using var session = new Microsoft.ML.OnnxRuntime.InferenceSession(ModelFixture.ModelPath);
+
+        var input = Assert.Single(session.InputMetadata);
+        Assert.Equal("float_input", input.Key);
+        Assert.Equal(PricePred.Application.Pricing.FeatureVector.Length, input.Value.Dimensions[1]);
+        Assert.Equal(14, input.Value.Dimensions[1]);
     }
 
     [Fact]

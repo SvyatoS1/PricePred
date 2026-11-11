@@ -9,6 +9,10 @@ namespace PricePred.Application.Pricing;
 /// minimum margin, maximum single-step change, and the product's own price corridor. The interval itself is computed by
 /// <see cref="ComputeFeasibleBounds"/>, which the price search shares, so the two can never disagree. If the rules are
 /// mutually infeasible the margin floor wins and the result is flagged as a conflict.
+/// <para>
+/// During an emergency deficit (<see cref="Product.IsEmergencyDeficit"/>) the maximum change doubles and the ceiling becomes
+/// MaxPrice * EmergencyCeilingMultiplier. Every price is still checked, and the margin floor and MinPrice are unchanged.
+/// </para>
 /// </summary>
 public sealed class PriceGuardrailService : IPriceGuardrailService
 {
@@ -16,6 +20,17 @@ public sealed class PriceGuardrailService : IPriceGuardrailService
     public const string MaxChangeReason = "Max price change exceeded";
     public const string PriceRangeReason = "Price outside allowed range";
     public const string ConflictReason = "Constraints conflict: minimum margin, max price change and price range cannot all be satisfied";
+
+    /// <summary>How much the allowed single-step change grows during an emergency deficit.</summary>
+    public const decimal EmergencyChangeFactor = 2m;
+
+    /// <summary>The largest single-step change the product's rules allow right now.</summary>
+    public static decimal EffectiveMaxChange(Product product) =>
+        product.IsEmergencyDeficit ? product.MaxPriceChangePercent * EmergencyChangeFactor : product.MaxPriceChangePercent;
+
+    /// <summary>The highest price the product's rules allow right now: MaxPrice, or the emergency ceiling during a deficit.</summary>
+    public static decimal EffectiveMaxPrice(Product product) =>
+        product.IsEmergencyDeficit ? product.MaxPrice * product.EmergencyCeilingMultiplier : product.MaxPrice;
 
     /// <summary>The single definition of the feasible price corridor for a product, given the price it is changing from.</summary>
     public static FeasibleBounds ComputeFeasibleBounds(Product product, decimal previousPrice)
@@ -26,13 +41,16 @@ public sealed class PriceGuardrailService : IPriceGuardrailService
             throw new ArgumentException("MinMarginThreshold must be in [0, 1).", nameof(product));
         if (product.MaxPriceChangePercent < 0m)
             throw new ArgumentException("MaxPriceChangePercent must not be negative.", nameof(product));
+        if (product.IsEmergencyDeficit && product.EmergencyCeilingMultiplier < 1m)
+            throw new ArgumentException("EmergencyCeilingMultiplier must be at least 1.", nameof(product));
 
+        decimal maxChange = EffectiveMaxChange(product);
         decimal marginFloor = product.Cost / (1 - product.MinMarginThreshold);
-        decimal changeLower = previousPrice * (1 - product.MaxPriceChangePercent);
-        decimal changeUpper = previousPrice * (1 + product.MaxPriceChangePercent);
+        decimal changeLower = previousPrice * (1 - maxChange);
+        decimal changeUpper = previousPrice * (1 + maxChange);
 
         decimal lower = CeilToCents(Math.Max(Math.Max(marginFloor, changeLower), product.MinPrice));
-        decimal upper = FloorToCents(Math.Min(changeUpper, product.MaxPrice));
+        decimal upper = FloorToCents(Math.Min(changeUpper, EffectiveMaxPrice(product)));
 
         if (lower > upper)
         {
@@ -57,7 +75,7 @@ public sealed class PriceGuardrailService : IPriceGuardrailService
         var reasons = new List<string>(3);
         if (proposed < bounds.MarginFloor) reasons.Add(MinMarginReason);
         if (proposed < bounds.ChangeLower || proposed > bounds.ChangeUpper) reasons.Add(MaxChangeReason);
-        if (proposed < product.MinPrice || proposed > product.MaxPrice) reasons.Add(PriceRangeReason);
+        if (proposed < product.MinPrice || proposed > EffectiveMaxPrice(product)) reasons.Add(PriceRangeReason);
         return GuardrailResult.Adjusted(clamped, string.Join("; ", reasons));
     }
 

@@ -31,7 +31,8 @@ public sealed class AdminProductsController(IProductAdminQueries queries, Update
         if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId)) return Forbid();
 
         var rules = new ProductRules(
-            request.Cost, request.MinPrice, request.MaxPrice, request.MinMarginThreshold, request.MaxPriceChangePercent, request.IsActive);
+            request.Cost, request.MinPrice, request.MaxPrice, request.MinMarginThreshold, request.MaxPriceChangePercent, request.IsActive,
+            request.IsEmergencyDeficit, request.EmergencyCeilingMultiplier);
         var result = await updateRules.ExecuteAsync(
             new UpdateProductRulesCommand(productId, rules, request.ExpectedRulesVersion, request.ConfirmInfeasible, userId), ct);
 

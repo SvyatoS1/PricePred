@@ -47,6 +47,7 @@ public sealed class FeatureVectorBuilder
         vector[FeatureVector.DemandMean6Index] = pastSales.Mean6;
         vector[FeatureVector.MonthsSinceFirstSaleIndex] = pastSales.MonthsSinceFirstSale;
         vector[FeatureVector.ActiveShare3Index] = pastSales.ActiveShare3;
+        vector[FeatureVector.DemandLast7DaysIndex] = pastSales.UnitsLast7Days;
         return vector;
     }
 

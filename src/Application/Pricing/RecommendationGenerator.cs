@@ -61,7 +61,7 @@ public sealed class RecommendationGenerator : IRecommendationGenerator
 
         recommendation.RecommendedPrice = guardrail.Price;
         recommendation.ShapValuesJson = RecommendationExplanation.Build(
-            _shap.GetShapJson(product.ExternalId), bounds, recommendation.ConstraintBound);
+            _shap.GetShapJson(product.ExternalId), bounds, recommendation.ConstraintBound, product.IsEmergencyDeficit);
         recommendation.ModelVersion = _modelVersion;
         return recommendation;
     }

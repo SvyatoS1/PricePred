@@ -13,23 +13,23 @@ public class FeatureVectorBuilderTests
 
     private static float[] Build(FeatureVectorBuilder b, string category = "toys", DateOnly? date = null, float stock = 42f) =>
         b.Build(99.9m, 95.5m, date ?? Mar, stock, category, historicalAvgPrice: 97.25m, historicalAvgDemand: 6.5f,
-           pastSales: new PastSales(11f, 12f, 13f, 14.5f, 15f, 0.5f));
+           pastSales: new PastSales(11f, 12f, 13f, 14.5f, 15f, 0.5f, 4f));
 
     [Fact]
     public void Build_ProducesFeaturesInContractOrder()
     {
         // order: price, competitor_price, seasonality, stock_level, category_encoded, historical_avg_price, historical_avg_demand,
-        //        demand_lag1, demand_lag2, demand_lag3, demand_mean6, months_since_first_sale, active_share3
+        //        demand_lag1, demand_lag2, demand_lag3, demand_mean6, months_since_first_sale, active_share3, demand_last_7_days
         var v = Build(Builder());
 
-        Assert.Equal(new[] { 99.9f, 95.5f, 0.8f, 42f, 7f, 97.25f, 6.5f, 11f, 12f, 13f, 14.5f, 15f, 0.5f }, v);
+        Assert.Equal(new[] { 99.9f, 95.5f, 0.8f, 42f, 7f, 97.25f, 6.5f, 11f, 12f, 13f, 14.5f, 15f, 0.5f, 4f }, v);
     }
 
     [Fact]
     public void Build_VectorLengthMatchesFeatureContract()
     {
         Assert.Equal(FeatureVector.Length, Build(Builder()).Length);
-        Assert.Equal(13, FeatureVector.Length);
+        Assert.Equal(14, FeatureVector.Length);
     }
 
     [Fact]

@@ -163,6 +163,21 @@ working with the last known prices, and the dashboard's sync strip says what is 
 - **Demo controls (Development only, mock mode):** `POST /dev/dynamics/outage?enabled=true|false` makes the mock unreachable;
   `POST /dev/dynamics/price?externalId=…&price=…` changes a price "in headquarters"; `POST /dev/dynamics/import` runs an import now.
 
+### Competitor prices
+
+`CompetitorPriceScraperJob` (`CompetitorPrices:Cron`, default every 12 hours) stores competitor prices in the `CompetitorPrices`
+hypertable, where the next recalculation reads them. Implausible observations (more than 50% from our price, bad names) are dropped.
+`CompetitorPrices:Mode` selects the source:
+
+- `Simulated` (default): 2-4 competitors per product with a persistent ±5-15% gap to our price, like the training data. Names say
+  they are simulated.
+- `Web`: reads the schema.org Product offer (JSON-LD, via AngleSharp) from product pages listed per shop in `CompetitorPrices:Shops`
+  (our `ExternalId` → the shop's URL, matched by people). It sends an honest user agent, obeys robots.txt and Crawl-delay, waits
+  `RequestDelay` (at least 1 s) between requests, and leaves a shop alone for the run after a 403 or 429 or a hidden robots.txt.
+  List only shops whose terms allow automated collection, or that agreed in writing: Rozetka and Comfy block automated clients, and
+  Prom.ua, Hotline and Epicentr forbid automated collection in their terms (checked 2026-11-04).
+- `Off`: the recurring job is removed.
+
 ## Continuous integration
 
 `.github/workflows/ci.yml` runs on pushes to `develop`, `main` and `feature/**`, and on pull requests: the .NET build (warnings are errors) and
@@ -191,10 +206,13 @@ kaggle datasets download -d olistbr/brazilian-ecommerce -p ./raw --unzip
 The pipeline looks for the CSVs in `PRICEPRED_OLIST_DIR`, then `data/`, then `ml/data/raw/`; all three are git-ignored.
 
 The feature order (`price, competitor_price, seasonality, stock_level, category_encoded, historical_avg_price,
-historical_avg_demand, demand_lag1, demand_lag2, demand_lag3, demand_mean6, months_since_first_sale, active_share3`) is defined in
+historical_avg_demand, demand_lag1, demand_lag2, demand_lag3, demand_mean6, months_since_first_sale, active_share3,
+demand_last_7_days`; schema v4, 14 features) is defined in
 `ml/training/pricepred_ml/config.py` **and** `src/Application/Pricing/FeatureVector.cs`; a pytest checks they match. Changing it
 requires retraining, which bumps `ModelVersion`. The past-sales features are computed twice, by `add_lag_features` for training and
-`ProductSignalsProvider` for inference, and both are tested against the same known values.
+`ProductSignalsProvider` for inference, and both are tested against the same known values. `demand_last_7_days` is the units sold in
+the 7 days before the month starts (`data_prep.recent_units`), from the real Olist order dates; on the same forest it lowers test MAE
+from 2.186 to 2.158 (R² 0.357 → 0.367, better in 5 of 5 seeds).
 
 **How a price is chosen.** The forest forecasts how much a product will sell at its current price. It is not asked what happens at
 other prices, because it learned "price" from comparing products with each other. That comes from an **elasticity measured per
@@ -202,6 +220,13 @@ category** from each product's own price changes (`pricepred_ml/elasticity.py`, 
 `d(p) = d(p0) * (p/p0)^e`. The optimizer then takes the most profitable price within the corridor, capped so that expected units
 fall by at most `Pricing:MaxVolumeLoss` (default 5%; 1 switches it off). That cap is a business rule, not a finding about demand.
 It only shapes the recommendation: a manager may enter a higher price, and the guardrails still check every price.
+
+**Emergency deficit.** An administrator can flag a product as an emergency deficit (for example, its warehouse was destroyed) on
+the product's rules screen; the change is versioned and kept in the rule history like any other rule. While flagged, the allowed
+single-step change doubles, the ceiling becomes `MaxPrice × EmergencyCeilingMultiplier` (default 1.5, between 1 and 3), and the
+volume cap is off, so the optimizer may raise the price to slow panic buying. The margin floor and `MinPrice` stay, every price is
+still checked, and the recommendation records that the flag was on. This is a business rule only: the model is not trained on
+invented deficits, because it would then just learn the rule written into the data.
 Because the forecast only scales the curve, the price depends on cost, elasticity and limits, while the forecast decides expected
 volume. The SHAP chart explains that forecast. `experiments/model_improvement.py` and `experiments/learning_curve.py` hold the
 evidence on Olist; `experiments/dunnhumby_method_check.py` repeats the method on data with real price changes.

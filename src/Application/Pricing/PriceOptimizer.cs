@@ -17,7 +17,8 @@ namespace PricePred.Application.Pricing;
 /// <para>
 /// Raises are also capped by a business rule: the price may not go so high that expected units fall by more than the
 /// configured share. It is not a guardrail: it shapes what is recommended, and a manager may still enter a higher price.
-/// The hard rules win over it: it never pushes the price below the corridor.
+/// The hard rules win over it: it never pushes the price below the corridor. It is off during an emergency deficit
+/// (<see cref="Product.IsEmergencyDeficit"/>): then fewer units is the point of a raise.
 /// </para>
 /// If the best price lands on a limit the recommendation is flagged (IsConstraintBinding): profit alone would go further.
 /// Stateless and thread-safe: safe to call in parallel across products, provided the forecast service is.
@@ -56,7 +57,7 @@ public sealed class PriceOptimizer
 
         var bounds = PriceGuardrailService.ComputeFeasibleBounds(product, product.CurrentPrice);
         float baseDemand = forecastService.PredictDemand(WithPrice(baseFeatures, product.CurrentPrice));
-        decimal searchUpper = SearchUpper(bounds, product.CurrentPrice, elasticity);
+        decimal searchUpper = product.IsEmergencyDeficit ? bounds.Upper : SearchUpper(bounds, product.CurrentPrice, elasticity);
 
         decimal bestPrice = bounds.Lower;
         double bestProfit = double.MinValue;

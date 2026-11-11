@@ -232,6 +232,27 @@ public class ProductSignalsProviderTests(DatabaseFixture db)
     }
 
     [RequiresDockerFact]
+    public async Task PastSales_UnitsLast7Days_AreTheSevenDaysBeforeTheMonthStarts()
+    {
+        // AsOf is June 2026: the window is [May 25, June 1). May 24 23:59 is outside, June's own sales never count.
+        var product = await AddProductAsync();
+        await using (var ctx = db.AppContext())
+        {
+            ctx.SalesRecords.AddRange(
+                new SalesRecord { ProductId = product.Id, SaleDate = new DateTime(2026, 5, 24, 23, 59, 0, DateTimeKind.Utc), Quantity = 100, Price = 10m },
+                new SalesRecord { ProductId = product.Id, SaleDate = Utc(2026, 5, 25), Quantity = 2, Price = 10m },
+                new SalesRecord { ProductId = product.Id, SaleDate = new DateTime(2026, 5, 31, 23, 59, 0, DateTimeKind.Utc), Quantity = 3, Price = 10m },
+                new SalesRecord { ProductId = product.Id, SaleDate = Utc(2026, 6, 1), Quantity = 900, Price = 10m });
+            await ctx.SaveChangesAsync();
+        }
+
+        var past = (await FullSignalsForAsync(product)).PastSales!;
+
+        Assert.Equal(5f, past.UnitsLast7Days);
+        Assert.Equal(105f, past.Lag1);   // the whole of May
+    }
+
+    [RequiresDockerFact]
     public async Task PastSales_FirstSaleInTheCurrentMonth_MeansNoHistoryYet()
     {
         Assert.Equal(PricePred.Application.Common.Models.PastSales.None, await PastSalesAsync((2026, 6, 4)));

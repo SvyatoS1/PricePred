@@ -26,6 +26,7 @@ FEATURE_NAMES = [
     "price", "competitor_price", "seasonality", "stock_level", "category_encoded",
     "historical_avg_price", "historical_avg_demand",
     "demand_lag1", "demand_lag2", "demand_lag3", "demand_mean6", "months_since_first_sale", "active_share3",
+    "demand_last_7_days",
 ]
 # Economic priors enforced during training (scikit-learn monotonic_cst; +1 = predictions may only rise as the feature rises,
 # -1 = may only fall). Demand must not rise when OUR price rises, and must not fall when a competitor's price rises.
@@ -37,13 +38,15 @@ HISTORY_MONTHS = 3
 # Months behind demand_mean6 and active_share3: must equal FeatureVector.LongHistoryMonths / ActivityMonths in C# (tested).
 LONG_HISTORY_MONTHS = 6
 ACTIVITY_MONTHS = 3
+# Days behind demand_last_7_days: the units sold in the RECENT_DAYS before the month starts. Must equal FeatureVector.RecentDays (tested).
+RECENT_DAYS = 7
 TARGET = "demand"
 
 # The ONNX input tensor name expected by OnnxDemandForecastService (skl2onnx default).
 ONNX_INPUT_NAME = "float_input"
 
 # Bump when FEATURE_NAMES (or their semantics) change; the C# side keys on ModelVersion.
-FEATURE_SCHEMA_VERSION = 3
+FEATURE_SCHEMA_VERSION = 4
 
 SEED = 42
 TRAIN_FRACTION = 0.70          # temporal split, never random

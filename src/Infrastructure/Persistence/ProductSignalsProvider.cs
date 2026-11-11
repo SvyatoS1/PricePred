@@ -11,8 +11,8 @@ namespace PricePred.Infrastructure.Persistence;
 ///  - competitor price: mean of each competitor's most recent observation inside the lookback window;
 ///  - stock level: <see cref="StockProxy"/> over the trailing three full calendar months of sales,
 ///    exactly the window the model was trained with (previous 3 months, current month excluded);
-///  - past sales: units per calendar month over the previous six months, and each product's first sale. These must match
-///    add_lag_features in ml/training.
+///  - past sales: units per calendar month over the previous six months, the units of the seven days before the month
+///    starts, and each product's first sale. These must match add_lag_features and data_prep.recent_units in ml/training.
 /// </summary>
 internal sealed class ProductSignalsProvider(AppDbContext db) : IProductSignalsProvider
 {
@@ -55,9 +55,12 @@ internal sealed class ProductSignalsProvider(AppDbContext db) : IProductSignalsP
             """).ToListAsync(ct)).Select(r => r.ProductId).ToHashSet();
 
         // Bounded by the longest feature's window, so this also stays independent of how much history exists.
+        // The recent days lie inside the previous month (7 < 28), so the same scan counts them.
         var pastFrom = monthStart.AddMonths(-FeatureVector.LongHistoryMonths);
+        var recentFrom = monthStart.AddDays(-FeatureVector.RecentDays);
         var monthly = (await db.Database.SqlQuery<MonthlyUnitsRow>($"""
-            SELECT "ProductId", date_trunc('month', "SaleDate", 'UTC') AS "Month", SUM("Quantity")::bigint AS "Units"
+            SELECT "ProductId", date_trunc('month', "SaleDate", 'UTC') AS "Month", SUM("Quantity")::bigint AS "Units",
+                   COALESCE(SUM("Quantity") FILTER (WHERE "SaleDate" >= {recentFrom}), 0)::bigint AS "RecentUnits"
             FROM "SalesRecords"
             WHERE "ProductId" = ANY({ids}) AND "SaleDate" >= {pastFrom} AND "SaleDate" < {monthStart}
             GROUP BY 1, 2
@@ -115,7 +118,8 @@ internal sealed class ProductSignalsProvider(AppDbContext db) : IProductSignalsP
         var age = (monthStart.Year - firstMonth.Year) * 12 + monthStart.Month - firstMonth.Month;
         if (age <= 0) return PastSales.None;
 
-        var units = months.ToDictionary(m => (monthStart.Year - m.Month.Year) * 12 + monthStart.Month - m.Month.Month, m => m.Units);
+        var rows = months.ToList();
+        var units = rows.ToDictionary(m => (monthStart.Year - m.Month.Year) * 12 + monthStart.Month - m.Month.Month, m => m.Units);
         float Ago(int n) => units.GetValueOrDefault(n);
 
         var longWindow = Math.Min(age, FeatureVector.LongHistoryMonths);
@@ -124,7 +128,8 @@ internal sealed class ProductSignalsProvider(AppDbContext db) : IProductSignalsP
             Ago(1), Ago(2), Ago(3),
             Enumerable.Range(1, longWindow).Sum(Ago) / longWindow,
             age,
-            Enumerable.Range(1, activityWindow).Count(n => Ago(n) > 0) / (float)activityWindow);
+            Enumerable.Range(1, activityWindow).Count(n => Ago(n) > 0) / (float)activityWindow,
+            rows.Sum(m => m.RecentUnits));
     }
 
     // Shapes for SqlQuery<T>: property names must match the column aliases above.
@@ -147,6 +152,7 @@ internal sealed class ProductSignalsProvider(AppDbContext db) : IProductSignalsP
         public Guid ProductId { get; set; }
         public DateTime Month { get; set; }
         public long Units { get; set; }
+        public long RecentUnits { get; set; }
     }
 
     internal sealed class FirstSaleRow

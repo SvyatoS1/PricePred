@@ -21,7 +21,9 @@ public sealed record ProductSignals(
 /// <param name="Mean6">Mean monthly units over up to six previous months, counting only months since the first sale.</param>
 /// <param name="MonthsSinceFirstSale">Whole calendar months since the first sale; 0 in its month and without any sale.</param>
 /// <param name="ActiveShare3">Share of up to three previous months, since the first sale, with any sale.</param>
-public sealed record PastSales(float Lag1, float Lag2, float Lag3, float Mean6, float MonthsSinceFirstSale, float ActiveShare3)
+/// <param name="UnitsLast7Days">Units sold in the <see cref="Pricing.FeatureVector.RecentDays"/> days before the current month starts.</param>
+public sealed record PastSales(
+    float Lag1, float Lag2, float Lag3, float Mean6, float MonthsSinceFirstSale, float ActiveShare3, float UnitsLast7Days = 0f)
 {
     public static readonly PastSales None = new(0f, 0f, 0f, 0f, 0f, 0f);
 }

@@ -15,6 +15,8 @@ public sealed class ProductRulesForm
     public string MinMarginPercent { get; set; } = "";
     public string MaxChangePercent { get; set; } = "";
     public bool IsActive { get; set; } = true;
+    public bool IsEmergencyDeficit { get; set; }
+    public string EmergencyCeiling { get; set; } = Uk.EditableMultiplier(Domain.Entities.Product.DefaultEmergencyCeilingMultiplier);
 
     public static ProductRulesForm From(ProductRules rules) => new()
     {
@@ -24,6 +26,8 @@ public sealed class ProductRulesForm
         MinMarginPercent = Uk.EditablePercent(rules.MinMarginThreshold),
         MaxChangePercent = Uk.EditablePercent(rules.MaxPriceChangePercent),
         IsActive = rules.IsActive,
+        IsEmergencyDeficit = rules.IsEmergencyDeficit,
+        EmergencyCeiling = Uk.EditableMultiplier(rules.EmergencyCeilingMultiplier),
     };
 
     /// <summary>The rules these fields describe, or null with an error for each field that is wrong (keyed by property name).</summary>
@@ -43,10 +47,11 @@ public sealed class ProductRulesForm
         var maxPrice = Read(nameof(MaxPrice), MaxPrice, "129,90");
         var marginPercent = Read(nameof(MinMarginPercent), MinMarginPercent, "15");
         var changePercent = Read(nameof(MaxChangePercent), MaxChangePercent, "10");
+        var ceiling = Read(nameof(EmergencyCeiling), EmergencyCeiling, "1,5");
         errors = problems;
         if (problems.Count > 0) return null;
 
-        var rules = new ProductRules(cost, minPrice, maxPrice, marginPercent / 100m, changePercent / 100m, IsActive);
+        var rules = new ProductRules(cost, minPrice, maxPrice, marginPercent / 100m, changePercent / 100m, IsActive, IsEmergencyDeficit, ceiling);
         foreach (var violation in rules.Validate())
         {
             switch (violation)
@@ -77,6 +82,11 @@ public sealed class ProductRulesForm
                     TooPrecise(problems, nameof(MaxPrice), maxPrice, "Вкажіть не більше чотирьох знаків після коми.");
                     TooPrecise(problems, nameof(MinMarginPercent), marginPercent / 100m, "Вкажіть не більше двох знаків після коми.");
                     TooPrecise(problems, nameof(MaxChangePercent), changePercent / 100m, "Вкажіть не більше двох знаків після коми.");
+                    TooPrecise(problems, nameof(EmergencyCeiling), ceiling, "Вкажіть не більше чотирьох знаків після коми.");
+                    break;
+                case RuleViolation.EmergencyCeilingOutOfRange:
+                    problems[nameof(EmergencyCeiling)] =
+                        $"Стеля має бути від 1 до {Uk.EditableMultiplier(Domain.Entities.Product.MaxEmergencyCeilingMultiplier)} максимальної ціни.";
                     break;
             }
         }

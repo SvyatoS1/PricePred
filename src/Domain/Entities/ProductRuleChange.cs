@@ -25,6 +25,10 @@ public class ProductRuleChange
     public decimal NewMaxPriceChangePercent { get; set; }
     public bool OldIsActive { get; set; }
     public bool NewIsActive { get; set; }
+    public bool OldIsEmergencyDeficit { get; set; }
+    public bool NewIsEmergencyDeficit { get; set; }
+    public decimal OldEmergencyCeilingMultiplier { get; set; } = Product.DefaultEmergencyCeilingMultiplier;
+    public decimal NewEmergencyCeilingMultiplier { get; set; } = Product.DefaultEmergencyCeilingMultiplier;
 
     public static ProductRuleChange Between(Guid productId, Guid userId, DateTime changedAt, ProductRules before, ProductRules after) => new()
     {
@@ -35,9 +39,13 @@ public class ProductRuleChange
         OldMinMarginThreshold = before.MinMarginThreshold, NewMinMarginThreshold = after.MinMarginThreshold,
         OldMaxPriceChangePercent = before.MaxPriceChangePercent, NewMaxPriceChangePercent = after.MaxPriceChangePercent,
         OldIsActive = before.IsActive, NewIsActive = after.IsActive,
+        OldIsEmergencyDeficit = before.IsEmergencyDeficit, NewIsEmergencyDeficit = after.IsEmergencyDeficit,
+        OldEmergencyCeilingMultiplier = before.EmergencyCeilingMultiplier, NewEmergencyCeilingMultiplier = after.EmergencyCeilingMultiplier,
     };
 
-    public ProductRules Before => new(OldCost, OldMinPrice, OldMaxPrice, OldMinMarginThreshold, OldMaxPriceChangePercent, OldIsActive);
+    public ProductRules Before => new(OldCost, OldMinPrice, OldMaxPrice, OldMinMarginThreshold, OldMaxPriceChangePercent, OldIsActive,
+        OldIsEmergencyDeficit, OldEmergencyCeilingMultiplier);
 
-    public ProductRules After => new(NewCost, NewMinPrice, NewMaxPrice, NewMinMarginThreshold, NewMaxPriceChangePercent, NewIsActive);
+    public ProductRules After => new(NewCost, NewMinPrice, NewMaxPrice, NewMinMarginThreshold, NewMaxPriceChangePercent, NewIsActive,
+        NewIsEmergencyDeficit, NewEmergencyCeilingMultiplier);
 }

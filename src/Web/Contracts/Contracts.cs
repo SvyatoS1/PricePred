@@ -25,13 +25,16 @@ public sealed record OverrideRecommendationRequest([property: System.Text.Json.S
 public sealed record InvalidPriceResponse(string Reason, decimal? LowerBound, decimal? UpperBound);
 
 /// <param name="AllowedLower">Lowest price the rules allow right now (client-side validation uses [AllowedLower, AllowedUpper]; the server re-validates).</param>
+/// <param name="IsEmergencyDeficit">The product is in an emergency shortage: wider change, higher ceiling, no volume limit.</param>
+/// <param name="EmergencyCeilingMultiplier">The ceiling during a deficit, as a multiple of MaxPrice.</param>
 public sealed record ProductDetailResponse(
     Guid Id, string? ExternalId, string Name, string Category, decimal Cost, decimal MinPrice, decimal MaxPrice, decimal CurrentPrice,
-    decimal MinMarginThreshold, decimal MaxPriceChangePercent, decimal AllowedLower, decimal AllowedUpper, bool RulesAreFeasible)
+    decimal MinMarginThreshold, decimal MaxPriceChangePercent, decimal AllowedLower, decimal AllowedUpper, bool RulesAreFeasible,
+    bool IsEmergencyDeficit, decimal EmergencyCeilingMultiplier)
 {
     public static ProductDetailResponse From(Product p, Application.Pricing.FeasibleBounds b) => new(
         p.Id, p.ExternalId, p.Name, p.Category, p.Cost, p.MinPrice, p.MaxPrice, p.CurrentPrice,
-        p.MinMarginThreshold, p.MaxPriceChangePercent, b.Lower, b.Upper, b.IsFeasible);
+        p.MinMarginThreshold, p.MaxPriceChangePercent, b.Lower, b.Upper, b.IsFeasible, p.IsEmergencyDeficit, p.EmergencyCeilingMultiplier);
 }
 
 public sealed record AuditEntryResponse(
@@ -66,7 +69,8 @@ public sealed record RetryFailedPushesResponse(int Requeued);
 public sealed record UpdateProductRulesRequest(
     [property: JsonRequired] decimal Cost, [property: JsonRequired] decimal MinPrice, [property: JsonRequired] decimal MaxPrice,
     [property: JsonRequired] decimal MinMarginThreshold, [property: JsonRequired] decimal MaxPriceChangePercent,
-    [property: JsonRequired] bool IsActive, [property: JsonRequired] int ExpectedRulesVersion, bool ConfirmInfeasible = false);
+    [property: JsonRequired] bool IsActive, [property: JsonRequired] bool IsEmergencyDeficit,
+    [property: JsonRequired] decimal EmergencyCeilingMultiplier, [property: JsonRequired] int ExpectedRulesVersion, bool ConfirmInfeasible = false);
 
 /// <param name="Changed">False when the rules already were exactly these.</param>
 /// <param name="AllowedLower">Lowest price the rules allow right now, at the product's current price.</param>

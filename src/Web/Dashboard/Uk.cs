@@ -70,6 +70,9 @@ public static class Uk
 
     public static string PercentValue(decimal fraction) => $"{EditablePercent(fraction)} %";
 
+    /// <summary>A multiplier as the rule editor shows it: 1,5.</summary>
+    public static string EditableMultiplier(decimal value) => value.ToString("0.0###", Culture);
+
     /// <summary>What a change of a product's rules changed, field by field, for the history.</summary>
     public static IReadOnlyList<string> RuleDifferences(ProductRules before, ProductRules after)
     {
@@ -89,6 +92,10 @@ public static class Uk
         Fraction("Мінімальна маржа", before.MinMarginThreshold, after.MinMarginThreshold);
         Fraction("Максимальна зміна ціни", before.MaxPriceChangePercent, after.MaxPriceChangePercent);
         if (before.IsActive != after.IsActive) lines.Add(after.IsActive ? "Товар активовано" : "Товар деактивовано");
+        if (before.IsEmergencyDeficit != after.IsEmergencyDeficit)
+            lines.Add(after.IsEmergencyDeficit ? "Увімкнено режим аварійного дефіциту" : "Режим аварійного дефіциту вимкнено");
+        if (before.EmergencyCeilingMultiplier != after.EmergencyCeilingMultiplier)
+            lines.Add($"Стеля під час дефіциту: × {EditableMultiplier(before.EmergencyCeilingMultiplier)} → × {EditableMultiplier(after.EmergencyCeilingMultiplier)}");
         return lines;
     }
 
@@ -117,6 +124,7 @@ public static class Uk
         "demand_mean6" => "Середні продажі за пів року",
         "months_since_first_sale" => "Місяців від першого продажу",
         "active_share3" => "Регулярність продажів",
+        "demand_last_7_days" => "Продажі за 7 днів до початку місяця",
         _ => name,
     };
 

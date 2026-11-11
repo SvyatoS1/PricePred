@@ -15,6 +15,8 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
             t.HasCheckConstraint("CK_Products_PriceRange", "\"MinPrice\" > 0 AND \"MinPrice\" <= \"MaxPrice\"");
             t.HasCheckConstraint("CK_Products_MinMargin", "\"MinMarginThreshold\" >= 0 AND \"MinMarginThreshold\" < 1");
             t.HasCheckConstraint("CK_Products_MaxChange", "\"MaxPriceChangePercent\" > 0 AND \"MaxPriceChangePercent\" <= 1");
+            t.HasCheckConstraint("CK_Products_EmergencyCeiling",
+                $"\"EmergencyCeilingMultiplier\" >= 1 AND \"EmergencyCeilingMultiplier\" <= {Product.MaxEmergencyCeilingMultiplier}");
         });
         b.HasKey(p => p.Id);
         b.Property(p => p.ExternalId).HasMaxLength(100);
@@ -28,6 +30,8 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
         b.Property(p => p.CurrentPrice).HasPrecision(18, 4);
         b.Property(p => p.MinMarginThreshold).HasPrecision(5, 4);
         b.Property(p => p.MaxPriceChangePercent).HasPrecision(5, 4);
+        b.Property(p => p.IsEmergencyDeficit).HasDefaultValue(false);
+        b.Property(p => p.EmergencyCeilingMultiplier).HasPrecision(5, 4).HasDefaultValue(Product.DefaultEmergencyCeilingMultiplier);
         b.HasIndex(p => p.ExternalId).IsUnique().HasFilter("\"ExternalId\" IS NOT NULL");
         b.HasIndex(p => p.Category);
     }
@@ -187,8 +191,14 @@ internal sealed class ProductRuleChangeConfiguration : IEntityTypeConfiguration<
                      nameof(ProductRuleChange.NewMinPrice), nameof(ProductRuleChange.OldMaxPrice), nameof(ProductRuleChange.NewMaxPrice) })
             b.Property<decimal>(money).HasPrecision(18, 4);
         foreach (var fraction in new[] { nameof(ProductRuleChange.OldMinMarginThreshold), nameof(ProductRuleChange.NewMinMarginThreshold),
-                     nameof(ProductRuleChange.OldMaxPriceChangePercent), nameof(ProductRuleChange.NewMaxPriceChangePercent) })
+                     nameof(ProductRuleChange.OldMaxPriceChangePercent), nameof(ProductRuleChange.NewMaxPriceChangePercent),
+                     nameof(ProductRuleChange.OldEmergencyCeilingMultiplier), nameof(ProductRuleChange.NewEmergencyCeilingMultiplier) })
             b.Property<decimal>(fraction).HasPrecision(5, 4);
+        // Rows written before the emergency rule existed had it off, at the default ceiling.
+        foreach (var flag in new[] { nameof(ProductRuleChange.OldIsEmergencyDeficit), nameof(ProductRuleChange.NewIsEmergencyDeficit) })
+            b.Property<bool>(flag).HasDefaultValue(false);
+        foreach (var multiplier in new[] { nameof(ProductRuleChange.OldEmergencyCeilingMultiplier), nameof(ProductRuleChange.NewEmergencyCeilingMultiplier) })
+            b.Property<decimal>(multiplier).HasDefaultValue(Product.DefaultEmergencyCeilingMultiplier);
         // Like the price audit log, these rows must outlive products and users: never cascade.
         b.HasOne<Product>().WithMany().HasForeignKey(c => c.ProductId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<User>().WithMany().HasForeignKey(c => c.UserId).OnDelete(DeleteBehavior.Restrict);

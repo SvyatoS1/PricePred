@@ -147,6 +147,10 @@ both sides and bump `ModelVersion`.
 > by at most `Pricing:MaxVolumeLoss` (default 5%): a business rule shaping the recommendation, not a guardrail, and flagged as
 > `PriceBound.VolumeCap`. The feature vector is 13 long (schema v3, `FeatureVector.Names`): the original 7 plus past-sales features.
 > The snippet is kept for reference only.
+>
+> **Update (owner decision, 2026-11-11):** schema v4 adds `demand_last_7_days` (14 features). `Product.IsEmergencyDeficit` is a
+> business rule set by an administrator: while on, the max change doubles, the ceiling is `MaxPrice × EmergencyCeilingMultiplier`
+> and the volume cap is off. It is deliberately not a model feature (no synthetic deficits in training).
 
 ```csharp
 // Price search + elasticity — grid search because the RF demand function is

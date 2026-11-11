@@ -329,6 +329,12 @@ namespace PricePred.Infrastructure.Persistence.Migrations
                         .HasPrecision(18, 4)
                         .HasColumnType("numeric(18,4)");
 
+                    b.Property<decimal>("EmergencyCeilingMultiplier")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(5, 4)
+                        .HasColumnType("numeric(5,4)")
+                        .HasDefaultValue(1.5m);
+
                     b.Property<string>("ExternalId")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
@@ -337,6 +343,11 @@ namespace PricePred.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
                         .HasDefaultValue(true);
+
+                    b.Property<bool>("IsEmergencyDeficit")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
 
                     b.Property<decimal>("MaxPrice")
                         .HasPrecision(18, 4)
@@ -378,6 +389,8 @@ namespace PricePred.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_Products_CurrentPrice", "\"CurrentPrice\" > 0");
 
+                            t.HasCheckConstraint("CK_Products_EmergencyCeiling", "\"EmergencyCeilingMultiplier\" >= 1 AND \"EmergencyCeilingMultiplier\" <= 3");
+
                             t.HasCheckConstraint("CK_Products_MaxChange", "\"MaxPriceChangePercent\" > 0 AND \"MaxPriceChangePercent\" <= 1");
 
                             t.HasCheckConstraint("CK_Products_MinMargin", "\"MinMarginThreshold\" >= 0 AND \"MinMarginThreshold\" < 1");
@@ -401,8 +414,19 @@ namespace PricePred.Infrastructure.Persistence.Migrations
                         .HasPrecision(18, 4)
                         .HasColumnType("numeric(18,4)");
 
+                    b.Property<decimal>("NewEmergencyCeilingMultiplier")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(5, 4)
+                        .HasColumnType("numeric(5,4)")
+                        .HasDefaultValue(1.5m);
+
                     b.Property<bool>("NewIsActive")
                         .HasColumnType("boolean");
+
+                    b.Property<bool>("NewIsEmergencyDeficit")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
 
                     b.Property<decimal>("NewMaxPrice")
                         .HasPrecision(18, 4)
@@ -424,8 +448,19 @@ namespace PricePred.Infrastructure.Persistence.Migrations
                         .HasPrecision(18, 4)
                         .HasColumnType("numeric(18,4)");
 
+                    b.Property<decimal>("OldEmergencyCeilingMultiplier")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(5, 4)
+                        .HasColumnType("numeric(5,4)")
+                        .HasDefaultValue(1.5m);
+
                     b.Property<bool>("OldIsActive")
                         .HasColumnType("boolean");
+
+                    b.Property<bool>("OldIsEmergencyDeficit")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
 
                     b.Property<decimal>("OldMaxPrice")
                         .HasPrecision(18, 4)

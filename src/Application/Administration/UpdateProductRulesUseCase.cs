@@ -16,7 +16,9 @@ public sealed record RulesPreview(FeasibleBounds Bounds, bool CurrentPriceOutsid
         var candidate = new Product { CurrentPrice = currentPrice };
         rules.ApplyTo(candidate);
         var bounds = PriceGuardrailService.ComputeFeasibleBounds(candidate, currentPrice);
-        return new RulesPreview(bounds, currentPrice < rules.MinPrice || currentPrice > rules.MaxPrice, currentPrice < bounds.MarginFloor);
+        return new RulesPreview(
+            bounds, currentPrice < rules.MinPrice || currentPrice > PriceGuardrailService.EffectiveMaxPrice(candidate),
+            currentPrice < bounds.MarginFloor);
     }
 }
 

@@ -91,6 +91,17 @@ public class AdminTextTests
     }
 
     [Fact]
+    public void RuleDifferences_NameTheEmergencyDeficitAndItsCeiling()
+    {
+        var before = new ProductRules(60m, 80m, 130m, 0.15m, 0.10m, true);
+
+        Assert.Equal(new[] { "Увімкнено режим аварійного дефіциту", "Стеля під час дефіциту: × 1,5 → × 2,0" },
+            Uk.RuleDifferences(before, before with { IsEmergencyDeficit = true, EmergencyCeilingMultiplier = 2m }));
+        Assert.Equal(new[] { "Режим аварійного дефіциту вимкнено" },
+            Uk.RuleDifferences(before with { IsEmergencyDeficit = true }, before));
+    }
+
+    [Fact]
     public void EveryRole_HasAUkrainianName()
     {
         foreach (var role in Enum.GetValues<UserRole>()) Assert.NotEqual(role.ToString(), Uk.Role(role));
@@ -132,9 +143,9 @@ public class ProductRulesEditorTests : BunitContext
         var cut = Editor();
 
         Assert.Contains("Кросівки", cut.Find("h2").TextContent);
-        Assert.Equal(new[] { "60,00", "80,00", "130,00", "15", "10" }, cut.FindAll(".form-grid input").Select(i => i.GetAttribute("value")));
+        Assert.Equal(new[] { "60,00", "80,00", "130,00", "15", "10", "1,5" }, cut.FindAll(".form-grid input").Select(i => i.GetAttribute("value")));
         Assert.Contains("100,00", cut.Find("dl.facts").TextContent);
-        Assert.Equal(5, cut.FindAll(".form-grid input").Count);                // no field for the current price
+        Assert.Equal(6, cut.FindAll(".form-grid input").Count);                // no field for the current price
         Assert.Contains("від 90,00 до 110,00", cut.Find(".preview").TextContent);
         Assert.Equal($"/products/{_item.Id}/history", cut.Find("a.btn.link").GetAttribute("href"));
     }
@@ -150,6 +161,32 @@ public class ProductRulesEditorTests : BunitContext
 
         cut.Find(".form-actions button:not(.primary)").Click();
         Assert.Equal("130,00", cut.FindAll(".form-grid input")[MaxPrice].GetAttribute("value"));
+        Assert.True(cut.Find("button.primary").HasAttribute("disabled"));
+    }
+
+    private const int EmergencyCeiling = 5;
+
+    [Fact]
+    public void TickingTheDeficit_WidensThePreview_AndIsSaved()
+    {
+        var cut = Editor();
+
+        cut.Find("fieldset.emergency input[type=checkbox]").Change(true);
+        Assert.Contains("від 80,00 до 120,00", cut.Find(".preview").TextContent);   // +/-20 % instead of 10 %
+
+        cut.Find("form").Submit();
+        _admin.Received(1).SaveRulesAsync(_item.Id, Arg.Is<ProductRules>(r => r.IsEmergencyDeficit && r.EmergencyCeilingMultiplier == 1.5m),
+            3, false, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public void AnEmergencyCeilingOutsideOneToThree_IsShownOnItsField()
+    {
+        var cut = Editor();
+
+        Type(cut, EmergencyCeiling, "3,5");
+
+        Assert.Contains("від 1 до 3,0", cut.Find(".hint.error").TextContent);
         Assert.True(cut.Find("button.primary").HasAttribute("disabled"));
     }
 

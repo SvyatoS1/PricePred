@@ -1,6 +1,6 @@
 {
-  "model_version": "rf-v3-3e86f690",
-  "feature_schema_version": 3,
+  "model_version": "rf-v4-8c67e80e",
+  "feature_schema_version": 4,
   "feature_names": [
     "price",
     "competitor_price",
@@ -14,11 +14,12 @@
     "demand_lag3",
     "demand_mean6",
     "months_since_first_sale",
-    "active_share3"
+    "active_share3",
+    "demand_last_7_days"
   ],
   "onnx_input_name": "float_input",
   "target": "units sold per product per calendar month",
-  "trained_at": "2026-11-04T20:04:57+00:00",
+  "trained_at": "2026-11-11T17:00:07+00:00",
   "split": {
     "type": "temporal",
     "train_fraction": 0.7,
@@ -42,11 +43,11 @@
   },
   "metrics": {
     "random_forest": {
-      "mae": 2.1819339773730766,
-      "rmse": 4.2705462131697445,
-      "mape_pct_nonzero": 67.85287074721094,
-      "wape_pct": 73.94213086886235,
-      "r2": 0.3605356471770227,
+      "mae": 2.1531578165933696,
+      "rmse": 4.241507588088455,
+      "mape_pct_nonzero": 66.44865768909125,
+      "wape_pct": 72.9669544114893,
+      "r2": 0.36920246958130554,
       "n": 9342,
       "n_nonzero": 6930
     },
@@ -62,11 +63,11 @@
   },
   "price_response": {
     "products": 1650,
-    "optimum_at_upper_edge_pct": 99.0909090909091,
+    "optimum_at_upper_edge_pct": 98.84848484848486,
     "optimum_at_lower_edge_pct": 0.0,
-    "optimum_interior_pct": 0.9090909090909091,
-    "negative_elasticity_pct": 94.78787878787878,
-    "median_elasticity": -0.12235808309551649
+    "optimum_interior_pct": 1.1515151515151514,
+    "negative_elasticity_pct": 92.66666666666666,
+    "median_elasticity": -0.10909383031188732
   },
   "price_elasticity": {
     "overall": -0.9563797039451991,
@@ -546,6 +547,7 @@
       0,
       0,
       0,
+      0,
       0
     ]
   },
@@ -554,18 +556,19 @@
     "scikit_learn": "1.5.2"
   },
   "feature_importances": {
-    "price": 0.015417853283443335,
-    "competitor_price": 0.012279933759776209,
-    "seasonality": 0.03756270853190605,
-    "stock_level": 0.050991330018438086,
-    "category_encoded": 0.03533532347119054,
-    "historical_avg_price": 0.045741993762149664,
-    "historical_avg_demand": 0.23479335471887988,
-    "demand_lag1": 0.4035506713527779,
-    "demand_lag2": 0.02028776650929066,
-    "demand_lag3": 0.03211358392796719,
-    "demand_mean6": 0.08699134635914718,
-    "months_since_first_sale": 0.020236248804942052,
-    "active_share3": 0.00469788550009123
+    "price": 0.01458389914864768,
+    "competitor_price": 0.011148009949809152,
+    "seasonality": 0.038441840632061755,
+    "stock_level": 0.045115601061496625,
+    "category_encoded": 0.03270040707336732,
+    "historical_avg_price": 0.042414998643342895,
+    "historical_avg_demand": 0.17461070246048882,
+    "demand_lag1": 0.44393414838774486,
+    "demand_lag2": 0.02138578049602686,
+    "demand_lag3": 0.03383320808979967,
+    "demand_mean6": 0.0836899509954385,
+    "months_since_first_sale": 0.017973816091715143,
+    "active_share3": 0.004476125506031412,
+    "demand_last_7_days": 0.035691511464029414
   }
 }

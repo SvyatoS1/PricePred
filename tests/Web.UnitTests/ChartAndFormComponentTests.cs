@@ -188,6 +188,16 @@ public class ConstraintBannerTests : BunitContext
     }
 
     [Fact]
+    public void EmergencyDeficit_IsExplained_AlongsideTheBindingLimit()
+    {
+        var cut = Banner(new ConstraintInfo(true, PriceBound.Upper, 80m, 120m, true, EmergencyDeficit: true));
+
+        Assert.Contains("режимі аварійного дефіциту", cut.Markup);
+        Assert.Contains("Система обрала б вищу ціну", cut.Markup);
+        Assert.DoesNotContain("аварійного", Banner(new ConstraintInfo(true, PriceBound.Upper, 90m, 110m, true)).Markup);
+    }
+
+    [Fact]
     public void LowerBoundBinding_SaysTheModelWantedLess()
     {
         Assert.Contains("нижчу ціну", Banner(new ConstraintInfo(true, PriceBound.Lower, 90m, 110m, true)).Markup);

@@ -9,7 +9,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from pricepred_ml import config, evaluate, features  # noqa: E402
+from pricepred_ml import config, data_prep, evaluate, features  # noqa: E402
 
 FEATURE_VECTOR_CS = config.REPO_ROOT / "src" / "Application" / "Pricing" / "FeatureVector.cs"
 
@@ -28,6 +28,7 @@ def test_history_months_match_the_csharp_constant():
     source = FEATURE_VECTOR_CS.read_text(encoding="utf-8")
     assert f"HistoryMonths = {config.HISTORY_MONTHS}" in source
     assert f"LongHistoryMonths = {config.LONG_HISTORY_MONTHS}" in source
+    assert f"RecentDays = {config.RECENT_DAYS}" in source
     assert f"ActivityMonths = {config.ACTIVITY_MONTHS}" in source
 
 
@@ -198,3 +199,38 @@ def test_past_sales_never_leak_between_products_or_from_the_current_month():
     assert (both[both["product_id"] == "a"][cols].to_numpy() == a[cols].to_numpy()).all()
     assert both[both["product_id"] == "b"]["demand_lag1"].tolist() == [0, 100]
     assert (changed[cols].iloc[2].to_numpy() == a[cols].iloc[2].to_numpy()).all()
+
+
+# ---------------------------------------------------------------- demand_last_7_days
+def sold(product, *timestamps) -> pd.DataFrame:
+    return pd.DataFrame({
+        "product_id": product, "category": "toys", "price": 10.0, "purchased_at": pd.to_datetime(list(timestamps), format="mixed"),
+    })
+
+
+def recent_by_month(sales: pd.DataFrame) -> dict:
+    panel = data_prep.build_monthly_panel(sales, min_units=1)
+    return {(r.product_id, r.period.strftime("%Y-%m")): r.demand_last_7_days for r in panel.itertuples()}
+
+
+def test_last_7_days_counts_only_the_seven_days_before_the_month_starts():
+    # 2018-01-24 23:59 is outside [Jan 25, Feb 1); Jan 25 00:00 and Jan 31 23:59 are inside; Feb 1 belongs to February itself.
+    sales = sold("a", "2018-01-03", "2018-01-24 23:59", "2018-01-25 00:00", "2018-01-31 23:59", "2018-02-01 00:00", "2018-03-10")
+    got = recent_by_month(sales)
+    assert got[("a", "2018-01")] == 0.0   # first month: nothing before it
+    assert got[("a", "2018-02")] == 2.0
+    assert got[("a", "2018-03")] == 0.0   # February sales were early in the month
+
+
+def test_last_7_days_never_sees_the_month_it_describes_or_other_products():
+    sales = pd.concat([sold("a", "2018-01-02", "2018-02-28", "2018-03-01", "2018-03-31"), sold("b", "2018-01-30", "2018-02-15")])
+    got = recent_by_month(sales)
+    assert got[("a", "2018-03")] == 1.0   # Feb 28 only; March's own sales do not count
+    assert got[("b", "2018-02")] == 1.0
+    assert got[("a", "2018-02")] == 0.0   # b's Jan 30 sale is not a's
+
+
+def test_last_7_days_is_in_the_feature_table_without_nans():
+    sales = sold("a", *[f"2018-{m:02d}-{d:02d}" for m in range(1, 7) for d in (3, 27)])
+    table, _ = features.build_feature_table(data_prep.build_monthly_panel(sales, min_units=1), np.random.default_rng(0))
+    assert table["demand_last_7_days"].tolist() == [0.0, 1.0, 1.0, 1.0, 1.0, 1.0]

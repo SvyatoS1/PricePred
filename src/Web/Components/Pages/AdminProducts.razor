@@ -67,6 +67,10 @@
                                     {
                                         <span class="badge limit">Неактивний</span>
                                     }
+                                    @if (item.Rules.IsEmergencyDeficit)
+                                    {
+                                        <span class="badge limit" title="Режим аварійного дефіциту">Дефіцит</span>
+                                    }
                                 </td>
                                 <td class="num">@Uk.Price(item.CurrentPrice)</td>
                                 <td class="num">@Uk.Price(item.Rules.MinPrice) – @Uk.Price(item.Rules.MaxPrice)</td>

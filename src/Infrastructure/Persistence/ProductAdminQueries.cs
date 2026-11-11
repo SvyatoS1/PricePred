@@ -32,7 +32,8 @@ internal sealed class ProductAdminQueries(AppDbContext db) : IProductAdminQuerie
             .Skip((q.Page - 1) * q.PageSize).Take(q.PageSize)
             .Select(p => new ProductListItem(
                 p.Id, p.ExternalId, p.Name, p.Category, p.CurrentPrice,
-                new ProductRules(p.Cost, p.MinPrice, p.MaxPrice, p.MinMarginThreshold, p.MaxPriceChangePercent, p.IsActive),
+                new ProductRules(p.Cost, p.MinPrice, p.MaxPrice, p.MinMarginThreshold, p.MaxPriceChangePercent, p.IsActive,
+                    p.IsEmergencyDeficit, p.EmergencyCeilingMultiplier),
                 p.RulesVersion))
             .ToListAsync(ct);
 
@@ -44,7 +45,8 @@ internal sealed class ProductAdminQueries(AppDbContext db) : IProductAdminQuerie
             .Where(p => p.Id == productId)
             .Select(p => new ProductListItem(
                 p.Id, p.ExternalId, p.Name, p.Category, p.CurrentPrice,
-                new ProductRules(p.Cost, p.MinPrice, p.MaxPrice, p.MinMarginThreshold, p.MaxPriceChangePercent, p.IsActive),
+                new ProductRules(p.Cost, p.MinPrice, p.MaxPrice, p.MinMarginThreshold, p.MaxPriceChangePercent, p.IsActive,
+                    p.IsEmergencyDeficit, p.EmergencyCeilingMultiplier),
                 p.RulesVersion))
             .FirstOrDefaultAsync(ct);
 

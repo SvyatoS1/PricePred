@@ -25,6 +25,19 @@ public class Product
     public decimal MaxPriceChangePercent { get; set; }
 
     /// <summary>
+    /// Set by an administrator while the product is in an emergency shortage, for example after a warehouse was destroyed.
+    /// While set, the allowed single-step change doubles, the price ceiling becomes MaxPrice * <see cref="EmergencyCeilingMultiplier"/>,
+    /// and the volume limit on raises is off: a higher price is meant to slow panic buying. The margin floor still applies.
+    /// </summary>
+    public bool IsEmergencyDeficit { get; set; }
+
+    /// <summary>The price ceiling during an emergency deficit, as a multiple of <see cref="MaxPrice"/>; in [1, <see cref="MaxEmergencyCeilingMultiplier"/>].</summary>
+    public decimal EmergencyCeilingMultiplier { get; set; } = DefaultEmergencyCeilingMultiplier;
+
+    public const decimal DefaultEmergencyCeilingMultiplier = 1.5m;
+    public const decimal MaxEmergencyCeilingMultiplier = 3m;
+
+    /// <summary>
     /// Grows with every change of the rules above. Stops two administrators overwriting each other, and a price decision
     /// from being saved on rules that changed after its guardrail check.
     /// </summary>

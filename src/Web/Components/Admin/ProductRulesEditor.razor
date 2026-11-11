@@ -46,6 +46,21 @@
                 Товар активний: бере участь у нічному перерахунку і показується в черзі рекомендацій
             </label>
 
+            <fieldset class="emergency">
+                <legend>Аварійний дефіцит</legend>
+                <label class="check">
+                    <input type="checkbox" checked="@_form.IsEmergencyDeficit" @onchange="OnEmergencyChanged" disabled="@_busy" />
+                    Товару гостро бракує (наприклад, знищено склад): вища ціна має стримати ажіотажний попит
+                </label>
+                <p class="muted small">
+                    Поки режим увімкнено, максимальна зміна за раз подвоюється, ціна може перевищити максимальну до вказаної стелі,
+                    а ліміт падіння продажів не діє. Мінімальна маржа та мінімальна ціна не змінюються. Вимкніть режим, щойно постачання відновиться.
+                </p>
+                <div class="form-grid">
+                    <RuleField Label="Стеля під час дефіциту" Suffix="× макс. ціни" @bind-Value="EmergencyCeiling" Error="@ErrorFor(nameof(ProductRulesForm.EmergencyCeiling))" Disabled="_busy" />
+                </div>
+            </fieldset>
+
             @if (_preview is { } preview)
             {
                 @if (preview.Bounds.IsFeasible)
@@ -122,6 +137,7 @@
     private string MaxPrice { get => _form.MaxPrice; set { _form.MaxPrice = value; Recompute(); } }
     private string MinMargin { get => _form.MinMarginPercent; set { _form.MinMarginPercent = value; Recompute(); } }
     private string MaxChange { get => _form.MaxChangePercent; set { _form.MaxChangePercent = value; Recompute(); } }
+    private string EmergencyCeiling { get => _form.EmergencyCeiling; set { _form.EmergencyCeiling = value; Recompute(); } }
 
     private bool IsDirty => _product is not null && _rules != _product.Rules;
 
@@ -171,6 +187,12 @@
     private void OnActiveChanged(ChangeEventArgs e)
     {
         _form.IsActive = e.Value is true;
+        Recompute();
+    }
+
+    private void OnEmergencyChanged(ChangeEventArgs e)
+    {
+        _form.IsEmergencyDeficit = e.Value is true;
         Recompute();
     }
 

@@ -395,9 +395,11 @@ public class AdministrationApiTests(DatabaseFixture db) : IAsyncLifetime
         return product;
     }
 
-    private static object RulesBody(int version = 1, decimal maxPrice = 140m, decimal cost = 60m, bool confirm = false) => new
+    private static object RulesBody(int version = 1, decimal maxPrice = 140m, decimal cost = 60m, bool confirm = false,
+        bool deficit = false, decimal ceiling = 1.5m) => new
     {
         cost, minPrice = 80m, maxPrice, minMarginThreshold = 0.15m, maxPriceChangePercent = 0.10m, isActive = true,
+        isEmergencyDeficit = deficit, emergencyCeilingMultiplier = ceiling,
         expectedRulesVersion = version, confirmInfeasible = confirm,
     };
 
@@ -541,6 +543,39 @@ public class AdministrationApiTests(DatabaseFixture db) : IAsyncLifetime
     }
 
     // ---------------------------------------------------------------- product rules
+    [RequiresDockerFact]
+    public async Task EmergencyDeficit_WidensTheCorridor_IsRecordedInTheHistory_AndMustBeSentExplicitly()
+    {
+        var product = await AddProductAsync();
+        using var admin = await SignedInAsync(_admin.Email);
+
+        var saved = await admin.PutAsJsonAsync($"/api/admin/products/{product.Id}/rules", RulesBody(maxPrice: 105m, deficit: true, ceiling: 1.2m));
+
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        var body = await saved.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(120m, body.GetProperty("allowedUpper").GetDecimal());   // +20 %, under the ceiling 126 (not MaxPrice 105)
+
+        var detail = await admin.GetFromJsonAsync<JsonElement>($"/api/products/{product.Id}");
+        Assert.True(detail.GetProperty("isEmergencyDeficit").GetBoolean());
+        Assert.Equal(1.2m, detail.GetProperty("emergencyCeilingMultiplier").GetDecimal());
+
+        var change = Assert.Single((await admin.GetFromJsonAsync<JsonElement[]>($"/api/products/{product.Id}/rule-changes"))!);
+        Assert.False(change.GetProperty("before").GetProperty("isEmergencyDeficit").GetBoolean());
+        Assert.True(change.GetProperty("after").GetProperty("isEmergencyDeficit").GetBoolean());
+
+        // leaving the flag out must not silently switch an emergency off
+        var missing = await admin.PutAsJsonAsync($"/api/admin/products/{product.Id}/rules", new
+        {
+            cost = 60m, minPrice = 80m, maxPrice = 105m, minMarginThreshold = 0.15m, maxPriceChangePercent = 0.10m, isActive = true,
+            emergencyCeilingMultiplier = 1.2m, expectedRulesVersion = 2,
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, missing.StatusCode);
+
+        var outOfRange = await admin.PutAsJsonAsync($"/api/admin/products/{product.Id}/rules", RulesBody(version: 2, deficit: true, ceiling: 4m));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, outOfRange.StatusCode);
+        Assert.Contains("EmergencyCeilingOutOfRange", await outOfRange.Content.ReadAsStringAsync());
+    }
+
     [RequiresDockerFact]
     public async Task SavingRules_AppliesThem_ReportsTheCorridor_AndTheHistoryNamesTheAdministrator()
     {

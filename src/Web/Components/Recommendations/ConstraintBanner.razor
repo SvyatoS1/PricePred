@@ -1,3 +1,14 @@
+@if (Info is { EmergencyDeficit: true })
+{
+    <div class="banner warn" role="status">
+        <span class="banner-icon" aria-hidden="true">⚠</span>
+        <div>
+            <strong>Товар у режимі аварійного дефіциту.</strong>
+            Ліміт падіння продажів вимкнено, максимальну зміну подвоєно, а стелю ціни піднято: вища ціна має стримати ажіотажний попит.
+            Перевірте, чи дефіцит досі триває.
+        </div>
+    </div>
+}
 @if (Info is { IsFeasible: false })
 {
     <div class="banner warn" role="status">

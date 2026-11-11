@@ -45,7 +45,7 @@ from pricepred_ml.train import RF_PARAMS
 HERE = Path(__file__).parent
 FEATS5 = config.FEATURE_NAMES[:5]
 FEATS7 = config.FEATURE_NAMES[:7]   # the v2 contract
-FEATS13 = config.FEATURE_NAMES      # the v3 contract: production
+FEATS13 = config.FEATURE_NAMES[:13]  # the v3 contract (production until schema v4 added demand_last_7_days; kept so this table reproduces)
 STEP, MIN_MARGIN, MAX_CHANGE = 1.00, 0.15, 0.10
 
 MODELS = [  # (key, display name, feature set label)
