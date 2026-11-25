@@ -39,7 +39,7 @@ public sealed class ConfirmRecommendationUseCase(
     public const string NoRecommendationReason = "No pending recommendation exists for this product.";
     public const string RulesConflictReason = "The product's pricing rules contradict each other (margin, max change, price range); fix the product settings.";
     public const string ConcurrentRulesChangeReason = "An administrator changed the product's pricing rules while the decision was being saved. Nothing was changed; refresh and decide again.";
-    public const string ConcurrentPriceChangeReason = "The product's price changed while the decision was being saved (for example by a Dynamics 365 price import). Nothing was changed; refresh and decide again.";
+    public const string ConcurrentPriceChangeReason = "The product's price changed while the decision was being saved (for example by an ERP price import). Nothing was changed; refresh and decide again.";
 
     public async Task<ConfirmRecommendationResult> ExecuteAsync(ConfirmRecommendationCommand command, CancellationToken ct = default)
     {

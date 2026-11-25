@@ -2,10 +2,10 @@
 @inject IDashboardService Dashboard
 @inject PersistentComponentState ApplicationState
 
-@* Dynamics 365 being unreachable is not an error of this page: everything keeps working on the last known prices, and this
-   strip says how old those are and what is still on its way to Dynamics. *@
-<section class="sync" aria-label="Синхронізація з Dynamics 365">
-    <span class="sync-name">Dynamics 365@(_view?.IsMock == true ? " (імітація)" : "")</span>
+@* The ERP being unreachable is not an error of this page: everything keeps working on the last known prices, and this
+   strip says how old those are and what is still on its way there. *@
+<section class="sync" aria-label="Синхронізація з @SystemName">
+    <span class="sync-name">@SystemName@(_view?.IsMock == true ? " (імітація)" : "")</span>
     @if (_unavailable)
     {
         <span>Стан синхронізації зараз недоступний.</span>
@@ -13,14 +13,28 @@
     else if (_view?.Status is { } status)
     {
         <span>@ImportLine(status)</span>
-        <span aria-live="polite">@PushLine(status.Pushes)</span>
+        <span aria-live="polite">@PushLine(status.Pushes, SystemName)</span>
+
+        @if (status.LastImport is { Adjusted: > 0 } adjustedRun)
+        {
+            <p class="banner warn" role="status">
+                <span class="banner-icon" aria-hidden="true">⚠</span>
+                <span>
+                    @AdjustedLine(adjustedRun.Adjusted, SystemName)
+                    @if (!string.IsNullOrWhiteSpace(adjustedRun.AdjustmentDetails))
+                    {
+                        <span class="muted small">Що скориговано: @adjustedRun.AdjustmentDetails</span>
+                    }
+                </span>
+            </p>
+        }
 
         @if (status.ImportIsFailing)
         {
             <p class="banner warn" role="status">
                 <span class="banner-icon" aria-hidden="true">⚠</span>
                 <span>
-                    Не вдалося отримати ціни з Dynamics 365 (@Uk.DateTime(status.LastImport!.FinishedAt)).
+                    Не вдалося отримати ціни з @SystemName (@Uk.DateTime(status.LastImport!.FinishedAt)).
                     Система працює з останніми відомими цінами@(status.LastSuccessfulImportAt is { } ok ? $", отриманими {Uk.DateTime(ok)}" : "").
                     @if (!string.IsNullOrWhiteSpace(status.LastImport.Error))
                     {
@@ -35,7 +49,7 @@
             <p class="banner error" role="alert">
                 <span class="banner-icon" aria-hidden="true">✕</span>
                 <span>
-                    Не вдалося передати в Dynamics 365 цін: @status.Pushes.Failed. Їх застосовано в цій системі, але не в Dynamics 365.
+                    Не вдалося передати в @SystemName цін: @status.Pushes.Failed. Їх застосовано в цій системі, але не в @SystemName.
                     @if (!string.IsNullOrWhiteSpace(status.Pushes.LatestError))
                     {
                         <span class="muted small">Остання помилка: @status.Pushes.LatestError</span>
@@ -49,7 +63,7 @@
             <p class="banner warn" role="status">
                 <span class="banner-icon" aria-hidden="true">⚠</span>
                 <span>
-                    Dynamics 365 тимчасово не приймає ціни; повторні спроби відбуваються автоматично.
+                    @SystemName тимчасово не приймає ціни; повторні спроби відбуваються автоматично.
                     <span class="muted small">Остання помилка: @status.Pushes.LatestError</span>
                 </span>
             </p>
@@ -64,6 +78,10 @@
 
 @code {
     private SyncStatusView? _view;
+
+    /// <summary>The connected system's product name ("Odoo", "Dynamics 365", or "ERP" for the mock).</summary>
+    private string SystemName => _view?.SystemName ?? DefaultSystemName;
+    internal const string DefaultSystemName = "ERP";
     private bool _unavailable;
     private bool _busy;
     private string? _notice;
@@ -75,7 +93,7 @@
     /// <summary>Incremented by the parent when something may have changed the sync state (a decision, a recalculation).</summary>
     [Parameter] public int Version { get; set; }
 
-    /// <summary>While prices are on their way to Dynamics, the strip refreshes itself this often, until the queue is empty.</summary>
+    /// <summary>While prices are on their way to the ERP, the strip refreshes itself this often, until the queue is empty.</summary>
     [Parameter] public TimeSpan PollInterval { get; set; } = TimeSpan.FromSeconds(10);
 
     protected override void OnInitialized()
@@ -173,9 +191,12 @@
         _ => "Ціни ще жодного разу не вдалося отримати",
     };
 
-    internal static string PushLine(PricePushSummary pushes) => pushes.Pending switch
+    internal static string AdjustedLine(int adjusted, string systemName = DefaultSystemName) =>
+        $"Ціни з {systemName}, що порушували правила товару, скориговано: {adjusted}. Виправлені ціни передаються назад у {systemName}.";
+
+    internal static string PushLine(PricePushSummary pushes, string systemName = DefaultSystemName) => pushes.Pending switch
     {
-        > 0 => $"Очікують передачі в Dynamics 365: {pushes.Pending}",
+        > 0 => $"Очікують передачі в {systemName}: {pushes.Pending}",
         _ when pushes.Failed == 0 => "Усі ухвалені ціни передано",
         _ => string.Empty,
     };

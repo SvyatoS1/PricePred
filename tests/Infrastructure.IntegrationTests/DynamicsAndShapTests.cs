@@ -1,5 +1,6 @@
 using PricePred.Application.Common.Exceptions;
 using PricePred.Application.Common.Models;
+using PricePred.Infrastructure.Erp;
 using PricePred.Infrastructure.Dynamics;
 using PricePred.Infrastructure.Ml;
 
@@ -8,12 +9,12 @@ namespace PricePred.Infrastructure.IntegrationTests;
 public class MockDynamicsClientTests
 {
     private readonly List<IReadOnlyCollection<string>> _lookups = new();
-    private readonly MockDynamicsClient _sut;
+    private readonly MockErpClient _sut;
 
     public MockDynamicsClientTests()
     {
         var catalog = new Dictionary<string, decimal> { ["sku-1"] = 10m, ["sku-2"] = 20m };
-        _sut = new MockDynamicsClient((ids, _) =>
+        _sut = new MockErpClient((ids, _) =>
         {
             _lookups.Add(ids);
             return Task.FromResult<IReadOnlyDictionary<string, decimal>>(
@@ -26,7 +27,7 @@ public class MockDynamicsClientTests
     {
         var prices = (await _sut.GetActivePricesAsync(new[] { "sku-1", "sku-2", "nope" })).ToList();
 
-        Assert.Equal(new[] { new DynamicsPriceDto("sku-1", 10m), new DynamicsPriceDto("sku-2", 20m) }, prices);
+        Assert.Equal(new[] { new ErpPriceDto("sku-1", 10m), new ErpPriceDto("sku-2", 20m) }, prices);
     }
 
     [Fact]
@@ -72,8 +73,8 @@ public class MockDynamicsClientTests
     {
         _sut.SimulateOutage = true;
 
-        Assert.True((await Assert.ThrowsAsync<DynamicsSyncException>(() => _sut.GetActivePricesAsync(new[] { "sku-1" }))).IsTransient);
-        Assert.True((await Assert.ThrowsAsync<DynamicsSyncException>(() => _sut.PushRecommendedPriceAsync("sku-1", 5m))).IsTransient);
+        Assert.True((await Assert.ThrowsAsync<ErpSyncException>(() => _sut.GetActivePricesAsync(new[] { "sku-1" }))).IsTransient);
+        Assert.True((await Assert.ThrowsAsync<ErpSyncException>(() => _sut.PushRecommendedPriceAsync("sku-1", 5m))).IsTransient);
 
         _sut.SimulateOutage = false;
         Assert.Single(await _sut.GetActivePricesAsync(new[] { "sku-1" }));
@@ -82,7 +83,7 @@ public class MockDynamicsClientTests
     [Fact]
     public async Task WithoutACatalog_NothingIsKnownUntilPushed()
     {
-        var empty = new MockDynamicsClient();
+        var empty = new MockErpClient();
 
         Assert.Empty(await empty.GetActivePricesAsync(new[] { "sku-1" }));
     }

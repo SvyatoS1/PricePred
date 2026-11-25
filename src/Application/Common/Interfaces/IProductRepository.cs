@@ -1,4 +1,5 @@
 using PricePred.Domain.Entities;
+using PricePred.Domain.Enums;
 using PricePred.Domain.ValueObjects;
 
 namespace PricePred.Application.Common.Interfaces;
@@ -11,16 +12,17 @@ public interface IProductRepository
     Task<Product?> GetByIdAsync(Guid productId, CancellationToken ct = default);
 
     /// <summary>
-    /// Every product linked to Dynamics 365 (ExternalId set) with its current price, active or not: the price import keeps
-    /// all of them current.
+    /// Every product linked to the ERP (ExternalId set), active or not, with its price and pricing rules: the price import keeps
+    /// all of them current and checks every price it reads against the rules.
     /// </summary>
-    Task<IReadOnlyList<LinkedProductPrice>> GetLinkedPricesAsync(CancellationToken ct = default);
+    Task<IReadOnlyList<Product>> GetLinkedProductsAsync(CancellationToken ct = default);
 
     /// <summary>
-    /// Applies a price read from Dynamics 365 together with its audit row, atomically, and only when it is safe: the product
-    /// still has <see cref="ExternalPriceChange.ExpectedCurrentPrice"/> (nobody changed it meanwhile), and no newer local
-    /// price is on its way to Dynamics 365 (no Pending/Failed push, no push delivered after
-    /// <see cref="ExternalPriceChange.RecentDeliveryCutoff"/>). Returns false when it was skipped.
+    /// Applies a price read from the ERP (or the guardrails' correction of it) together with its audit row and, when asked, a
+    /// push of the corrected price back to the ERP, atomically, and only when it is safe: the product still has
+    /// <see cref="ExternalPriceChange.ExpectedCurrentPrice"/> and <see cref="ExternalPriceChange.ExpectedRulesVersion"/>
+    /// (nobody changed them meanwhile), and no newer local price is on its way to the ERP (no Pending/Failed push, no push
+    /// delivered after <see cref="ExternalPriceChange.RecentDeliveryCutoff"/>). Returns false when it was skipped.
     /// </summary>
     Task<bool> TryApplyExternalPriceAsync(ExternalPriceChange change, CancellationToken ct = default);
 
@@ -38,11 +40,16 @@ public sealed record ProductRulesUpdate(Guid ProductId, ProductRules Rules, int 
 
 public sealed record ProductRuleChangeItem(long Id, DateTime ChangedAt, string? UserEmail, ProductRules Before, ProductRules After);
 
-public sealed record LinkedProductPrice(Guid ProductId, string ExternalId, decimal CurrentPrice);
-
+/// <param name="NewPrice">The price to store: the ERP's price, or the guardrails' correction of it. May equal the current price
+/// when the correction leaves the price where it was (then only the push is queued and no audit row is written).</param>
 /// <param name="RecentDeliveryCutoff">
-/// A push delivered after this moment may not be visible in what Dynamics 365 reports yet (Commerce channels pick up
+/// A push delivered after this moment may not be visible in what the ERP reports yet (Dynamics 365 Commerce channels pick up
 /// headquarters prices only after the distribution jobs run), so a different price read now is not trusted.
 /// </param>
+/// <param name="Source">Dynamics for a price taken as the ERP reported it; GuardrailSystem when the guardrails corrected it.</param>
+/// <param name="ExpectedRulesVersion">The rules version the guardrails checked the price against (null: not checked).</param>
+/// <param name="CorrectionPushExternalId">When set, <see cref="NewPrice"/> is queued for delivery to this ERP product, so the
+/// ERP is brought back within the rules.</param>
 public sealed record ExternalPriceChange(
-    Guid ProductId, decimal ExpectedCurrentPrice, decimal NewPrice, DateTime ObservedAt, DateTime RecentDeliveryCutoff);
+    Guid ProductId, decimal ExpectedCurrentPrice, decimal NewPrice, DateTime ObservedAt, DateTime RecentDeliveryCutoff,
+    AuditSource Source = AuditSource.Dynamics, int? ExpectedRulesVersion = null, string? CorrectionPushExternalId = null);

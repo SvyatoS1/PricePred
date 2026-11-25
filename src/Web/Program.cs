@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.EntityFrameworkCore;
 using PricePred.Application.Common.Interfaces;
 using PricePred.Infrastructure;
-using PricePred.Infrastructure.Dynamics;
+using PricePred.Infrastructure.Erp;
 using PricePred.Infrastructure.Identity;
 using PricePred.Infrastructure.Jobs;
 using PricePred.Infrastructure.Persistence;
@@ -252,17 +252,17 @@ if (app.Environment.IsDevelopment())
             Results.Accepted(value: new { jobId = jobs.Enqueue<DynamicsPriceImportJob>(j => j.RunAsync(CancellationToken.None)) }));
     }
 
-    // Demo controls for the imitation of Dynamics 365 (they do nothing against a real tenant):
+    // Demo controls for the imitation of the ERP (they do nothing against a real system):
     // make it unreachable, or change a price "in headquarters" so the next import picks it up.
     dev.MapPost("/dynamics/outage", (bool enabled, IServiceProvider services) =>
     {
-        if (services.GetService<MockDynamicsClient>() is not { } mock) return Results.NotFound(new { reason = "Dynamics:Mode is not Mock." });
+        if (services.GetService<MockErpClient>() is not { } mock) return Results.NotFound(new { reason = "Erp:Mode is not Mock." });
         mock.SimulateOutage = enabled;
         return Results.Ok(new { simulatedOutage = enabled });
     });
     dev.MapPost("/dynamics/price", (string externalId, decimal price, IServiceProvider services) =>
     {
-        if (services.GetService<MockDynamicsClient>() is not { } mock) return Results.NotFound(new { reason = "Dynamics:Mode is not Mock." });
+        if (services.GetService<MockErpClient>() is not { } mock) return Results.NotFound(new { reason = "Erp:Mode is not Mock." });
         if (string.IsNullOrWhiteSpace(externalId) || price <= 0m) return Results.BadRequest(new { reason = "externalId and a positive price are required." });
         mock.SetPrice(externalId, price);
         return Results.Ok(new { externalId, price });

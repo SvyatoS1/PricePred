@@ -43,16 +43,20 @@ public sealed record AuditEntryResponse(
 /// <param name="DynamicsPushQueued">The new price was queued for delivery to Dynamics 365 (see GET api/products/{id}/pushes).</param>
 public sealed record ConfirmedRecommendationResponse(Guid RecommendationId, Guid ProductId, decimal NewPrice, DateTime DecidedAt, bool DynamicsPushQueued);
 
-/// <param name="Mode">"Mock" or "Retail".</param>
+/// <param name="Mode">Erp:Mode: "Mock", "Odoo" or "DynamicsRetail".</param>
 /// <param name="LastSuccessfulImportAt">Age of the "last known good" prices the system works with.</param>
-/// <param name="OldestUndeliveredSince">Creation time of the oldest price not yet in Dynamics 365.</param>
+/// <param name="OldestUndeliveredSince">Creation time of the oldest price not yet in the ERP.</param>
+/// <param name="LastImportAdjusted">ERP prices the latest import found outside the product's rules and corrected.</param>
+/// <param name="LastImportAdjustmentDetails">Examples of those corrections (reference, ERP price, applied price, reason).</param>
 public sealed record DynamicsSyncStatusResponse(
     string Mode, DateTime? LastImportAt, bool? LastImportSucceeded, string? LastImportError, DateTime? LastSuccessfulImportAt,
-    int PendingPushes, int FailedPushes, DateTime? OldestUndeliveredSince, string? LatestPushError)
+    int PendingPushes, int FailedPushes, DateTime? OldestUndeliveredSince, string? LatestPushError,
+    int LastImportAdjusted = 0, string? LastImportAdjustmentDetails = null)
 {
     public static DynamicsSyncStatusResponse From(string mode, Application.Dynamics.DynamicsSyncStatus s) => new(
         mode, s.LastImport?.FinishedAt, s.LastImport?.Succeeded, s.LastImport?.Error, s.LastSuccessfulImportAt,
-        s.Pushes.Pending, s.Pushes.Failed, s.Pushes.OldestUnsettledSince, s.Pushes.LatestError);
+        s.Pushes.Pending, s.Pushes.Failed, s.Pushes.OldestUnsettledSince, s.Pushes.LatestError,
+        s.LastImport?.Adjusted ?? 0, s.LastImport?.AdjustmentDetails);
 }
 
 public sealed record PricePushResponse(

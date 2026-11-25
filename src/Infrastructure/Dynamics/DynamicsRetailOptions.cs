@@ -1,22 +1,6 @@
+using PricePred.Infrastructure.Erp;
+
 namespace PricePred.Infrastructure.Dynamics;
-
-/// <summary>Bound from the "Dynamics" configuration section (the sync tuning lives in the same section, see DynamicsSyncOptions).</summary>
-public sealed class DynamicsOptions
-{
-    public const string MockMode = "Mock";
-    public const string RetailMode = "Retail";
-
-    /// <summary>"Mock" (local development and demo) or "Retail" (Dynamics 365 Commerce Retail Server).</summary>
-    public string Mode { get; set; } = MockMode;
-
-    /// <summary>When the price import runs (cron, UTC). The nightly recalculation also imports right before it starts.</summary>
-    public string ImportCron { get; set; } = "30 * * * *";
-
-    public DynamicsRetailOptions Retail { get; set; } = new();
-
-    public bool IsMock => string.Equals(Mode, MockMode, StringComparison.OrdinalIgnoreCase);
-    public bool IsRetail => string.Equals(Mode, RetailMode, StringComparison.OrdinalIgnoreCase);
-}
 
 /// <summary>
 /// Connection to a Dynamics 365 Commerce Scale Unit (Retail Server) with an application ("client credentials") identity.
@@ -27,6 +11,9 @@ public sealed class DynamicsOptions
 /// </summary>
 public sealed class DynamicsRetailOptions
 {
+    /// <summary>Name of the HttpClient used for Entra ID and Retail Server calls.</summary>
+    internal const string HttpClientName = "dynamics365";
+
     public string TenantId { get; set; } = string.Empty;
     public string ClientId { get; set; } = string.Empty;
     public string ClientSecret { get; set; } = string.Empty;
@@ -56,7 +43,7 @@ public sealed class DynamicsRetailOptions
         var problems = new List<string>();
         void Require(string value, string name)
         {
-            if (string.IsNullOrWhiteSpace(value)) problems.Add($"Dynamics:Retail:{name} is required");
+            if (string.IsNullOrWhiteSpace(value)) problems.Add($"Erp:DynamicsRetail:{name} is required");
         }
 
         Require(TenantId, nameof(TenantId));
@@ -66,17 +53,17 @@ public sealed class DynamicsRetailOptions
         Require(RetailServerUrl, nameof(RetailServerUrl));
         Require(OperatingUnitNumber, nameof(OperatingUnitNumber));
         Require(ApiVersion, nameof(ApiVersion));
-        if (ChannelId <= 0) problems.Add("Dynamics:Retail:ChannelId must be the channel's record id (> 0)");
-        if (CatalogId < 0) problems.Add("Dynamics:Retail:CatalogId cannot be negative");
-        if (Timeout <= TimeSpan.Zero) problems.Add("Dynamics:Retail:Timeout must be positive");
+        if (ChannelId <= 0) problems.Add("Erp:DynamicsRetail:ChannelId must be the channel's record id (> 0)");
+        if (CatalogId < 0) problems.Add("Erp:DynamicsRetail:CatalogId cannot be negative");
+        if (Timeout <= TimeSpan.Zero) problems.Add("Erp:DynamicsRetail:Timeout must be positive");
         foreach (var (url, name) in new[] { (RetailServerUrl, nameof(RetailServerUrl)), (AuthorityHost, nameof(AuthorityHost)) })
         {
             if (!string.IsNullOrWhiteSpace(url) && !(Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps))
-                problems.Add($"Dynamics:Retail:{name} must be an absolute https:// URL");
+                problems.Add($"Erp:DynamicsRetail:{name} must be an absolute https:// URL");
         }
 
         if (problems.Count > 0)
-            throw new InvalidOperationException($"Dynamics:Mode is '{DynamicsOptions.RetailMode}' but the configuration is incomplete: {string.Join("; ", problems)}.");
+            throw new InvalidOperationException($"Erp:Mode is '{ErpOptions.DynamicsRetailMode}' but the configuration is incomplete: {string.Join("; ", problems)}.");
     }
 
     /// <summary>Base of the OData API, always ending in "/Commerce".</summary>

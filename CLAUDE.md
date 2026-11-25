@@ -290,6 +290,19 @@ overfitting.
 
 ## 9. Dynamics 365 integration — build against a mock first
 
+> **Update (owner decision, 2026-11-22):** a Dynamics 365 Commerce trial could not be obtained, so the ERP side is now behind a
+> system-neutral `IErpClient` (was `IDynamicsClient`; `ErpPriceDto`, `ErpSyncException`, `MockErpClient`, config section `Erp`)
+> with three implementations selected by `Erp:Mode`: `Mock`, `Odoo` (Odoo Community, free and self-hosted, JSON-2 API,
+> products matched by internal reference = `ExternalId`, price = `list_price`; works end to end including writes) and
+> `DynamicsRetail` (the client described below, unchanged, still without a write path). The Dynamics 365 integration remains
+> the thesis's reference design; Odoo is what can actually be run and verified. Sync jobs, tables and the audit source keep their
+> "Dynamics" names for now.
+>
+> **Update (owner decision, 2026-11-25):** prices imported from the ERP pass the guardrails too (§11.3, "whatever its origin"):
+> one outside the rules is clamped, recorded with audit source `GuardrailSystem`, and the correction is queued in `PricePushes`
+> in the same transaction to bring the ERP back within the rules (`DynamicsSyncRuns.Adjusted` / `AdjustmentDetails`). The app
+> container selects the ERP with `ERP_MODE` / `ODOO_API_KEY` in `.env`.
+
 Do **not** wire up a live Dynamics 365 tenant on day one. Build
 `IDynamicsClient` with two implementations from the start:
 

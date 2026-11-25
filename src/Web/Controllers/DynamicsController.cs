@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using PricePred.Application.Dynamics;
-using PricePred.Infrastructure.Dynamics;
+using PricePred.Infrastructure.Erp;
 using PricePred.Web.Contracts;
 
 namespace PricePred.Web.Controllers;
@@ -11,7 +11,7 @@ namespace PricePred.Web.Controllers;
 [Route("api/dynamics")]
 [Authorize(Roles = RecommendationsController.Roles)]
 public sealed class DynamicsController(
-    DynamicsSyncStatusQuery status, RetryFailedPushesUseCase retryFailed, DynamicsOptions options) : ControllerBase
+    DynamicsSyncStatusQuery status, RetryFailedPushesUseCase retryFailed, ErpOptions options) : ControllerBase
 {
     [HttpGet("status")]
     public async Task<IActionResult> GetStatus(CancellationToken ct) =>

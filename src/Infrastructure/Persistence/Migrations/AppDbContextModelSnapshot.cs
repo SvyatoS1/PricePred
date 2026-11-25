@@ -118,6 +118,13 @@ namespace PricePred.Infrastructure.Persistence.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
+                    b.Property<int>("Adjusted")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("AdjustmentDetails")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
                     b.Property<string>("Error")
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
@@ -153,7 +160,7 @@ namespace PricePred.Infrastructure.Persistence.Migrations
 
                     b.ToTable("DynamicsSyncRuns", null, t =>
                         {
-                            t.HasCheckConstraint("CK_DynamicsSyncRuns_Counts", "\"Requested\" >= 0 AND \"Received\" >= 0 AND \"Updated\" >= 0 AND \"Skipped\" >= 0 AND \"Missing\" >= 0");
+                            t.HasCheckConstraint("CK_DynamicsSyncRuns_Counts", "\"Requested\" >= 0 AND \"Received\" >= 0 AND \"Updated\" >= 0 AND \"Skipped\" >= 0 AND \"Missing\" >= 0 AND \"Adjusted\" >= 0");
                         });
                 });
 

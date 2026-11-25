@@ -1,4 +1,4 @@
-﻿using Hangfire;
+using Hangfire;
 using Hangfire.PostgreSql;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -12,6 +12,8 @@ using PricePred.Application.Pricing;
 using PricePred.Application.Recommendations;
 using PricePred.Infrastructure.Competitors;
 using PricePred.Infrastructure.Dynamics;
+using PricePred.Infrastructure.Erp;
+using PricePred.Infrastructure.Erp.Odoo;
 using PricePred.Infrastructure.Identity;
 using PricePred.Infrastructure.Jobs;
 using PricePred.Infrastructure.Ml;
@@ -98,7 +100,7 @@ public static class DependencyInjection
         services.AddScoped<RecalculateAllPricesUseCase>();
         services.AddScoped<PriceRecalculationJob>();
 
-        AddDynamics(services, configuration);
+        AddErp(services, configuration);
         AddCompetitorPrices(services, configuration);
         return services;
     }
@@ -137,12 +139,12 @@ public static class DependencyInjection
         }
     }
 
-    /// <summary>Dynamics 365 sync: the outbox, import, delivery jobs, and the client selected by Dynamics:Mode.</summary>
-    private static void AddDynamics(IServiceCollection services, IConfiguration configuration)
+    /// <summary>ERP price sync: the outbox, import, delivery jobs, and the client selected by Erp:Mode.</summary>
+    private static void AddErp(IServiceCollection services, IConfiguration configuration)
     {
-        var section = configuration.GetSection("Dynamics");
-        var options = section.Get<DynamicsOptions>() ?? new DynamicsOptions();
-        var sync = section.Get<DynamicsSyncOptions>() ?? new DynamicsSyncOptions();
+        var section = configuration.GetSection("Erp");
+        var options = section.Get<ErpOptions>() ?? new ErpOptions();
+        var sync = section.Get<ErpSyncOptions>() ?? new ErpSyncOptions();
         sync.Validate();
         services.AddSingleton(options);
         services.AddSingleton(sync);
@@ -159,8 +161,8 @@ public static class DependencyInjection
 
         if (options.IsMock)
         {
-            // "Dynamics" starts from the catalog's own prices: the catalog came from it, so the two agree until a price changes.
-            services.AddSingleton(sp => new MockDynamicsClient(async (ids, ct) =>
+            // The mock ERP starts from the catalog's own prices: the catalog came from the ERP, so the two agree until a price changes.
+            services.AddSingleton(sp => new MockErpClient(async (ids, ct) =>
             {
                 await using var scope = sp.GetRequiredService<IServiceScopeFactory>().CreateAsyncScope();
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -169,20 +171,27 @@ public static class DependencyInjection
                     .Where(p => p.ExternalId != null && wanted.Contains(p.ExternalId))
                     .ToDictionaryAsync(p => p.ExternalId!, p => p.CurrentPrice, StringComparer.Ordinal, ct);
             }));
-            services.AddSingleton<IDynamicsClient>(sp => sp.GetRequiredService<MockDynamicsClient>());
+            services.AddSingleton<IErpClient>(sp => sp.GetRequiredService<MockErpClient>());
         }
-        else if (options.IsRetail)
+        else if (options.IsOdoo)
         {
-            options.Retail.Validate();
-            services.AddSingleton(options.Retail);
-            services.AddHttpClient(DynamicsHttp.ClientName, c => c.Timeout = options.Retail.Timeout);
+            options.Odoo.Validate();
+            services.AddSingleton(options.Odoo);
+            services.AddHttpClient(OdooOptions.HttpClientName, c => c.Timeout = options.Odoo.Timeout);
+            services.AddSingleton<IErpClient, OdooClient>();
+        }
+        else if (options.IsDynamicsRetail)
+        {
+            options.DynamicsRetail.Validate();
+            services.AddSingleton(options.DynamicsRetail);
+            services.AddHttpClient(DynamicsRetailOptions.HttpClientName, c => c.Timeout = options.DynamicsRetail.Timeout);
             services.AddSingleton<DynamicsTokenProvider>();
-            services.AddSingleton<IDynamicsClient, DynamicsRetailClient>();
+            services.AddSingleton<IErpClient, DynamicsRetailClient>();
         }
         else
         {
             throw new NotSupportedException(
-                $"Dynamics:Mode '{options.Mode}' is unknown; use '{DynamicsOptions.MockMode}' or '{DynamicsOptions.RetailMode}'.");
+                $"Erp:Mode '{options.Mode}' is unknown; use '{ErpOptions.MockMode}', '{ErpOptions.OdooMode}' or '{ErpOptions.DynamicsRetailMode}'.");
         }
     }
 
@@ -198,7 +207,7 @@ public static class DependencyInjection
             .UseRecommendedSerializerSettings()
             .UsePostgreSqlStorage(o => o.UseNpgsqlConnection(connectionString)));
         // Two workers: the long nightly recalculation (which parallelizes internally) must not hold back price delivery to
-        // Dynamics. Each job type still runs one at a time ([DisableConcurrentExecution]).
+        // the ERP. Each job type still runs one at a time ([DisableConcurrentExecution]).
         services.AddHangfireServer(o => o.WorkerCount = 2);
         services.Replace(ServiceDescriptor.Scoped<IPricePushTrigger, HangfirePricePushTrigger>());
         return services;
@@ -211,11 +220,11 @@ public static class DependencyInjection
         jobs.AddOrUpdate<PriceRecalculationJob>(
             PriceRecalculationJob.RecurringJobId, j => j.RunAsync(CancellationToken.None), Cron.Daily(hour));
 
-        var dynamics = configuration.GetSection("Dynamics").Get<DynamicsOptions>() ?? new DynamicsOptions();
+        var erp = configuration.GetSection("Erp").Get<ErpOptions>() ?? new ErpOptions();
         jobs.AddOrUpdate<DynamicsPushJob>(
             DynamicsPushJob.RecurringJobId, j => j.RunAsync(CancellationToken.None), Cron.Minutely());
         jobs.AddOrUpdate<DynamicsPriceImportJob>(
-            DynamicsPriceImportJob.RecurringJobId, j => j.RunAsync(CancellationToken.None), dynamics.ImportCron);
+            DynamicsPriceImportJob.RecurringJobId, j => j.RunAsync(CancellationToken.None), erp.ImportCron);
 
         var competitors = configuration.GetSection("CompetitorPrices").Get<CompetitorPriceOptions>() ?? new CompetitorPriceOptions();
         if (competitors.IsOff)

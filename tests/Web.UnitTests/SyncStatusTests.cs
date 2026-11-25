@@ -42,7 +42,7 @@ public class SyncStatusBarTests : BunitContext
 
         var text = Bar().Find("section.sync").TextContent;
 
-        Assert.Contains("Dynamics 365 (імітація)", text);
+        Assert.Contains("ERP (імітація)", text);
         Assert.Contains("Ціни отримано: 25.10.2026 10:30", text);
         Assert.Contains("Усі ухвалені ціни передано", text);
         Assert.Empty(Bar().FindAll(".banner"));
@@ -63,9 +63,25 @@ public class SyncStatusBarTests : BunitContext
 
         var banner = Bar().Find(".banner.warn").TextContent;
 
-        Assert.Contains("Не вдалося отримати ціни з Dynamics 365 (25.10.2026 10:30)", banner);
+        Assert.Contains("Не вдалося отримати ціни з ERP (25.10.2026 10:30)", banner);
         Assert.Contains("останніми відомими цінами, отриманими 25.10.2026 09:30", banner);
         Assert.Contains("Retail Server timed out.", banner);
+    }
+
+    [Fact]
+    public void ErpPricesTheGuardrailsCorrected_AreReported_WithWhatWasCorrected_UnderTheConnectedSystemsName()
+    {
+        var run = Run(true, Later);
+        run.Adjusted = 2;
+        run.AdjustmentDetails = "sku-1: ERP 130.00 -> 110.00 (Max price change exceeded)";
+        _dashboard.GetSyncStatusAsync(Arg.Any<CancellationToken>())
+            .Returns(new SyncStatusView(false, new DynamicsSyncStatus(run, Later, PricePushSummary.Empty), "Odoo"));
+
+        var banner = Bar().Find(".banner.warn").TextContent;
+
+        Assert.Contains("Ціни з Odoo, що порушували правила товару, скориговано: 2", banner);
+        Assert.Contains("передаються назад у Odoo", banner);
+        Assert.Contains("sku-1: ERP 130.00 -> 110.00", banner);
     }
 
     [Fact]
@@ -79,11 +95,11 @@ public class SyncStatusBarTests : BunitContext
     [Fact]
     public void PricesOnTheirWay_AreCounted_AndATemporaryProblemIsAWarningNotAnError()
     {
-        Status(Run(true, Later), Later, new PricePushSummary(3, 0, Earlier, "Dynamics 365 is unreachable"));
+        Status(Run(true, Later), Later, new PricePushSummary(3, 0, Earlier, "ERP is unreachable"));
 
         var cut = Bar();
 
-        Assert.Contains("Очікують передачі в Dynamics 365: 3", cut.Markup);
+        Assert.Contains("Очікують передачі в ERP: 3", cut.Markup);
         Assert.Contains("повторні спроби відбуваються автоматично", cut.Find(".banner.warn").TextContent);
         Assert.Empty(cut.FindAll(".banner.error"));
     }
@@ -96,7 +112,7 @@ public class SyncStatusBarTests : BunitContext
         var cut = Bar();
 
         var alert = cut.Find(".banner.error[role=alert]");
-        Assert.Contains("Не вдалося передати в Dynamics 365 цін: 2", alert.TextContent);
+        Assert.Contains("Не вдалося передати в ERP цін: 2", alert.TextContent);
         Assert.Contains("Unknown product 68719489871", alert.TextContent);
 
         Status(Run(true, Later), Later, new PricePushSummary(2, 0, Earlier, null));
@@ -159,7 +175,7 @@ public class SyncStatusBarTests : BunitContext
         cut.Render(p => p.Add(c => c.Version, 2));   // a decision: the newer load answers first ("1 waiting")
         cut.InvokeAsync(() => slowFirst.SetResult(new SyncStatusView(true, new DynamicsSyncStatus(Run(true, Earlier), Earlier, PricePushSummary.Empty))));
 
-        cut.WaitForAssertion(() => Assert.Contains("Очікують передачі в Dynamics 365: 1", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Очікують передачі в ERP: 1", cut.Markup));
         Assert.DoesNotContain("Усі ухвалені ціни передано", cut.Markup);
     }
 
@@ -244,7 +260,7 @@ public class SyncInPagesTests : BunitContext
 
         var cut = Render<ProductHistory>(p => p.Add(c => c.ProductId, _product.Id));
 
-        Assert.Contains("не пов'язаний з Dynamics 365", cut.Find("section[aria-labelledby=sync-title]").TextContent);
+        Assert.Contains("не пов'язаний з ERP", cut.Find("section[aria-labelledby=sync-title]").TextContent);
     }
 
     [Fact]
@@ -252,7 +268,7 @@ public class SyncInPagesTests : BunitContext
     {
         var cut = Render<ProductHistory>(p => p.Add(c => c.ProductId, _product.Id));
 
-        Assert.Contains("Dynamics 365", cut.Find("section[aria-labelledby=audit-title] tbody tr").TextContent);
+        Assert.Contains("ERP", cut.Find("section[aria-labelledby=audit-title] tbody tr").TextContent);
     }
 
     [Fact]
@@ -266,7 +282,7 @@ public class SyncInPagesTests : BunitContext
 
         cut.Find("button.primary").Click();
 
-        cut.WaitForAssertion(() => Assert.Contains("Її буде передано в Dynamics 365.", cut.Find(".banner.ok").TextContent));
+        cut.WaitForAssertion(() => Assert.Contains("Її буде передано в ERP.", cut.Find(".banner.ok").TextContent));
     }
 }
 
@@ -284,7 +300,7 @@ public class SyncTextTests
     [Fact]
     public void PriceChangesFromDynamics_AreLabelledAsSuch()
     {
-        Assert.Equal("Dynamics 365", Uk.Source(AuditSource.Dynamics));
+        Assert.Equal("ERP", Uk.Source(AuditSource.Dynamics));
     }
 
     [Fact]
@@ -292,7 +308,7 @@ public class SyncTextTests
     {
         var text = DashboardService.StaleMessage(ConfirmRecommendationUseCase.ConcurrentPriceChangeReason);
 
-        Assert.Contains("імпортом цін із Dynamics 365", text);
+        Assert.Contains("імпортом цін з ERP", text);
         Assert.NotEqual(DashboardService.StaleMessage(ConfirmRecommendationUseCase.SupersededReason), text);
     }
 }

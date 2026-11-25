@@ -1,0 +1,104 @@
+@startuml 01_activity_system
+' Діаграма активностей роботи системи (за кодом, не за запискою).
+' Джерела: DependencyInjection.cs:216-235 (розклади), PriceRecalculationJob.cs:23-52, ImportDynamicsPricesUseCase.cs,
+' PushPendingPricesUseCase.cs, ConfirmRecommendationUseCase.cs:68-78.
+title Робота PricePred: збір цін, синхронізація з ERP, перерахунок, перевірка менеджером, експорт
+
+|Hangfire (за розкладом)|
+start
+fork
+  :Збір цін конкурентів
+  (CompetitorPriceScraperJob, cron "0 */12 * * *");
+  if (CompetitorPrices:Mode?) then (Off)
+    :Завдання не планується;
+  else (Simulated / Web)
+    :Отримати ціни з джерела
+    (імітація або сторінки магазинів);
+    :Відкинути неправдоподібні
+    (відхилення понад 50% від нашої ціни);
+    :Зберегти в CompetitorPrices;
+  endif
+fork again
+  :Імпорт цін з ERP
+  (DynamicsPriceImportJob, Erp:ImportCron,
+  за замовчуванням "30 * * * *");
+  :Взяти всі товари з ExternalId;
+  repeat :Партія з 100 товарів;
+    :IErpClient.GetActivePricesAsync;
+    if (Помилка ERP?) then (так)
+      :Записати помилку в DynamicsSyncRuns;
+      :Товари партії лишаються
+      з останніми відомими цінами;
+    else (ні)
+      :Для кожної зміненої ціни:
+      PriceGuardrailService.Validate
+      (ціна ERP, поточна ціна);
+      if (У межах правил?) then (так)
+        :Застосувати ціну ERP;
+        :Рядок AuditLog, джерело "Dynamics";
+      else (ні)
+        :Застосувати обрізану ціну;
+        :Рядок AuditLog, джерело "GuardrailSystem";
+        :PricePushes (Pending): повернути
+        виправлену ціну в ERP;
+      endif
+      note right: одна транзакція, лише якщо ціна і версія правил\nне змінились і немає непереданої/свіжопереданої ціни
+    endif
+  repeat while (є ще партії і помилок поспіль < 3?)
+  :Записати підсумок запуску в DynamicsSyncRuns
+  (Updated, Adjusted, AdjustmentDetails ...);
+  if (Були виправлення?) then (так)
+    :Негайно поставити в чергу доставку;
+  endif
+fork again
+  :Доставка цін у ERP
+  (DynamicsPushJob, щохвилини
+  і одразу після рішення менеджера);
+  :Взяти до 200 готових записів PricePushes;
+  repeat :Захопити запис (claim);
+    :IErpClient.PushRecommendedPriceAsync;
+    if (Результат?) then (успіх)
+      :Status = Succeeded;
+    elseif (тимчасова помилка) then
+      :Status = Pending,
+      наступна спроба через 1, 2, 4 ... хв (максимум 1 год);
+    else (постійна помилка)
+      :Status = Failed (чекає на людину);
+    endif
+  repeat while (є ще записи, не вичерпано 5 хв,\nпомилок поспіль < 3?)
+end fork
+
+|Hangfire (03:00 UTC)|
+:Нічний перерахунок (PriceRecalculationJob);
+:Спершу імпорт цін з ERP;
+note right: помилка імпорту не зупиняє перерахунок:\nпрацюємо з останніми відомими цінами
+:Для кожного активного товару:
+ознаки → ONNX → сітка цін → еластичність
+→ обмеження → SHAP;
+if (ONNX кинув виняток?) then (так)
+  :Лишити останню вдалу рекомендацію;
+else (ні)
+  :Зберегти рекомендацію PendingReview;
+endif
+:SignalR "RecalculationCompleted";
+
+|Менеджер (Blazor)|
+:Побачити чергу рекомендацій;
+:Відкрити рекомендацію (SHAP, межі цін);
+if (Рішення?) then (Підтвердити)
+  :ConfirmRecommendationUseCase;
+else (Власна ціна)
+  :OverrideRecommendationUseCase;
+endif
+:Перевірка обмежень (PriceGuardrailService)
+для кожної ціни, незалежно від походження;
+:В одній транзакції: оновити ціну товару,
+рядок AuditLog, запис PricePushes (якщо є ExternalId);
+:Поставити в чергу негайну доставку
+(IPricePushTrigger.RequestDelivery);
+
+|Hangfire (за розкладом)|
+:DynamicsPushJob записує ціну в Odoo
+(search_read → write list_price);
+stop
+@enduml

@@ -23,7 +23,7 @@ public sealed record PushFailure(Guid PushId, Guid ProductId, string ExternalPro
 /// </para>
 /// </summary>
 public sealed class PushPendingPricesUseCase(
-    IPricePushRepository pushes, IDynamicsClient dynamics, TimeProvider time, DynamicsSyncOptions options)
+    IPricePushRepository pushes, IErpClient dynamics, TimeProvider time, ErpSyncOptions options)
 {
     internal const int MaxErrorLength = 1000;
 
@@ -91,7 +91,7 @@ public sealed class PushPendingPricesUseCase(
         return new PushRunResult(attempted, delivered, retrying, failed, superseded, stoppedEarly, failures);
     }
 
-    /// <summary>1, 2, 4, 8 ... minutes after the n-th failed attempt, capped at <see cref="DynamicsSyncOptions.MaxRetryDelay"/>.</summary>
+    /// <summary>1, 2, 4, 8 ... minutes after the n-th failed attempt, capped at <see cref="ErpSyncOptions.MaxRetryDelay"/>.</summary>
     internal TimeSpan RetryDelay(int failedAttempts)
     {
         var minutes = Math.Pow(2, Math.Clamp(failedAttempts, 1, 30) - 1);
@@ -104,14 +104,14 @@ public sealed class PushPendingPricesUseCase(
     /// </summary>
     internal static bool IsTransient(Exception ex) => ex switch
     {
-        DynamicsSyncException sync => sync.IsTransient,
+        ErpSyncException sync => sync.IsTransient,
         ArgumentException => false,
         _ => true,
     };
 
     internal static string Describe(Exception ex)
     {
-        var text = ex is DynamicsSyncException ? ex.Message : $"{ex.GetType().Name}: {ex.Message}";
+        var text = ex is ErpSyncException ? ex.Message : $"{ex.GetType().Name}: {ex.Message}";
         return text.Length <= MaxErrorLength ? text : text[..MaxErrorLength];
     }
 

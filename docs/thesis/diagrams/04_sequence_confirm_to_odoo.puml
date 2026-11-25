@@ -1,0 +1,49 @@
+@startuml 04_sequence_confirm_to_odoo
+' Підтвердження рекомендації → запис ціни в Odoo. Джерела: ConfirmRecommendationUseCase.cs:68-78,98;
+' PriceRecommendationRepository.cs:127-150; PushPendingPricesUseCase.cs:30-92,95-99; OdooClient.cs:47-67,97-124.
+title Підтвердження рекомендації та запис ціни в Odoo
+
+actor Менеджер
+participant "Blazor UI" as UI
+participant "ConfirmRecommendation\nUseCase" as Confirm
+participant "PriceGuardrail\nService" as Guard
+database "PostgreSQL\n(pricepred)" as DB
+participant "Hangfire" as HF
+participant "DynamicsPushJob /\nPushPendingPricesUseCase" as Push
+participant "OdooClient" as Odoo
+participant "Odoo\n/json/2" as O
+
+Менеджер -> UI : «Підтвердити»
+UI -> Confirm : ExecuteAsync(productId, ...)
+Confirm -> Guard : Validate(product, ціна, поточна ціна)
+Guard --> Confirm : Approved / Adjusted (SystemAdjusted)
+Confirm -> DB : ОДНА транзакція:\nUPDATE Products.CurrentPrice (з перевіркою очікуваної ціни),\nINSERT AuditLog (Source=Manager/GuardrailSystem),\nINSERT PricePushes (Status=Pending; старий Pending → Superseded)
+DB --> Confirm : ok
+Confirm -> HF : IPricePushTrigger.RequestDelivery()\n(Enqueue<DynamicsPushJob>)
+Confirm --> UI : Confirmed, "Її буде передано в ERP"
+UI --> Менеджер : підтвердження
+
+== Доставка (за кілька секунд; резервний запуск щохвилини) ==
+HF -> Push : RunAsync()
+Push -> DB : GetDue(до 200 записів)
+loop для кожного запису
+  Push -> DB : TryClaim(push, claim на 3 хв)
+  Push -> Odoo : PushRecommendedPriceAsync(ExternalId, ціна)
+  Odoo -> O : POST /json/2/product.template/search_read\n{"domain":[["default_code","=",ExternalId]],"fields":["default_code","id"]}\nAuthorization: Bearer <API key>; X-Odoo-Database
+  O --> Odoo : [{"id":2,"default_code":"..."}]
+  alt рівно один збіг
+    Odoo -> O : POST /json/2/product.template/write\n{"ids":[2],"vals":{"list_price":37.00}}
+    O --> Odoo : true
+    Odoo --> Push : ok
+    Push -> DB : RecordAttempt(Succeeded)
+  else нуль збігів або кілька збігів
+    Odoo --> Push : ErpSyncException(isTransient=false)
+    Push -> DB : RecordAttempt(Failed, LastError)
+    note right: чекає на людину:\nPOST /api/dynamics/pushes/retry-failed
+  else HTTP 408/429/5xx, мережа, тайм-аут 30 с
+    Odoo --> Push : ErpSyncException(isTransient=true)
+    Push -> DB : RecordAttempt(Pending, Attempts+1,\nNextAttemptAt = через 1, 2, 4 ... хв, максимум 1 год)
+  end
+end
+note over Push: 3 тимчасові помилки поспіль\nабо 5 хвилин роботи → запуск зупиняється,\nрешта чекає наступного запуску
+@enduml

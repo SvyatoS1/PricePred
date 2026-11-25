@@ -101,7 +101,7 @@ internal sealed class PriceRecommendationRepository(AppDbContext db) : IPriceRec
                     .SetProperty(r => r.DecidedByUserId, c.UserId), ct);
             if (updated == 0) return DecisionResult.NotAwaitingReview;   // superseded or already decided
 
-            // Lock the product row: a concurrent Dynamics 365 price import waits for this decision instead of interleaving
+            // Lock the product row: a concurrent ERP price import waits for this decision instead of interleaving
             // with it, and the price checked below cannot change before commit. (Composed LINQ would wrap FOR UPDATE in a
             // subquery, hence the plain list.)
             var product = (await db.Products
@@ -126,7 +126,7 @@ internal sealed class PriceRecommendationRepository(AppDbContext db) : IPriceRec
 
             if (c.PushToExternalId is { } externalId)
             {
-                // Only the newest decided price may reach Dynamics 365: an older undelivered one is superseded (at most one
+                // Only the newest decided price may reach the ERP: an older undelivered one is superseded (at most one
                 // undelivered push per product: UX_PricePushes_Unsettled). If a delivery run is sending the older one right now,
                 // the new one waits until that claim has passed, so the older price can never arrive after it. The rows are
                 // locked first: a run trying to claim one now waits for this decision and then finds it superseded.

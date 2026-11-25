@@ -154,7 +154,7 @@ public class DynamicsRetailClientTests
             ? Json("""{"error":"invalid_client","error_description":"AADSTS7000215: Invalid client secret provided."}""", HttpStatusCode.Unauthorized)
             : Json(Prices);
 
-        var ex = await Assert.ThrowsAsync<DynamicsSyncException>(() => Sut().GetActivePricesAsync(new[] { "22" }));
+        var ex = await Assert.ThrowsAsync<ErpSyncException>(() => Sut().GetActivePricesAsync(new[] { "22" }));
 
         Assert.False(ex.IsTransient);
         Assert.Contains("Microsoft Entra ID token request", ex.Message);
@@ -173,7 +173,7 @@ public class DynamicsRetailClientTests
     {
         Respond(() => Json("""{"error":{"code":"x","message":"something"}}""", status));
 
-        var ex = await Assert.ThrowsAsync<DynamicsSyncException>(() => Sut().GetActivePricesAsync(new[] { "22" }));
+        var ex = await Assert.ThrowsAsync<ErpSyncException>(() => Sut().GetActivePricesAsync(new[] { "22" }));
 
         Assert.Equal(transient, ex.IsTransient);
         Assert.Contains(((int)status).ToString(), ex.Message);
@@ -186,7 +186,7 @@ public class DynamicsRetailClientTests
         Respond(() => ++calls == 1 ? new HttpResponseMessage(HttpStatusCode.Unauthorized) : Json(Prices));
         var sut = Sut();
 
-        Assert.True((await Assert.ThrowsAsync<DynamicsSyncException>(() => sut.GetActivePricesAsync(new[] { "22" }))).IsTransient);
+        Assert.True((await Assert.ThrowsAsync<ErpSyncException>(() => sut.GetActivePricesAsync(new[] { "22" }))).IsTransient);
         await sut.GetActivePricesAsync(new[] { "22" });
 
         Assert.Equal(2, _tokensIssued);
@@ -197,7 +197,7 @@ public class DynamicsRetailClientTests
     {
         _handler.Respond = _ => throw new HttpRequestException("No such host is known.");
 
-        var ex = await Assert.ThrowsAsync<DynamicsSyncException>(() => Sut().GetActivePricesAsync(new[] { "22" }));
+        var ex = await Assert.ThrowsAsync<ErpSyncException>(() => Sut().GetActivePricesAsync(new[] { "22" }));
 
         Assert.True(ex.IsTransient);
     }
@@ -207,7 +207,7 @@ public class DynamicsRetailClientTests
     {
         Respond(() => Json("""{"unexpected":true}"""));
 
-        Assert.False((await Assert.ThrowsAsync<DynamicsSyncException>(() => Sut().GetActivePricesAsync(new[] { "22" }))).IsTransient);
+        Assert.False((await Assert.ThrowsAsync<ErpSyncException>(() => Sut().GetActivePricesAsync(new[] { "22" }))).IsTransient);
     }
 
     [Fact]
@@ -224,7 +224,7 @@ public class DynamicsRetailClientTests
     [Fact]
     public async Task WritingAPrice_FailsPermanently_WithAnExplanation_UntilAWritePathIsChosen()
     {
-        var ex = await Assert.ThrowsAsync<DynamicsSyncException>(() => Sut().PushRecommendedPriceAsync("22", 10m));
+        var ex = await Assert.ThrowsAsync<ErpSyncException>(() => Sut().PushRecommendedPriceAsync("22", 10m));
 
         Assert.False(ex.IsTransient);
         Assert.Contains("CalculateSalesDocument", ex.Message);

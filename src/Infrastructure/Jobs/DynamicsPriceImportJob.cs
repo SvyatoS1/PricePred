@@ -5,7 +5,7 @@ using PricePred.Domain.Entities;
 
 namespace PricePred.Infrastructure.Jobs;
 
-/// <summary>Reads current prices from Dynamics 365 on a schedule (Dynamics:ImportCron). Failures are recorded, never thrown.</summary>
+/// <summary>Reads current prices from the ERP on a schedule (Erp:ImportCron). Failures are recorded, never thrown.</summary>
 [DisableConcurrentExecution(timeoutInSeconds: 30 * 60)]
 [AutomaticRetry(Attempts = 0)]   // the next scheduled run is the retry
 public sealed class DynamicsPriceImportJob(ImportDynamicsPricesUseCase useCase, ILogger<DynamicsPriceImportJob> logger)
@@ -19,14 +19,21 @@ public sealed class DynamicsPriceImportJob(ImportDynamicsPricesUseCase useCase, 
         if (run.Succeeded)
         {
             logger.LogInformation(
-                "Dynamics 365 price import: {Received}/{Requested} prices read, {Updated} changed, {Skipped} skipped (newer local price), {Missing} without a price",
-                run.Received, run.Requested, run.Updated, run.Skipped, run.Missing);
+                "ERP price import: {Received}/{Requested} prices read, {Updated} changed, {Adjusted} corrected by the guardrails, {Skipped} skipped (newer local price), {Missing} without a price",
+                run.Received, run.Requested, run.Updated, run.Adjusted, run.Skipped, run.Missing);
         }
         else
         {
             logger.LogWarning(
-                "Dynamics 365 price import failed; affected products keep their last known prices ({Updated} changed before the failure): {Error}",
-                run.Updated, run.Error);
+                "ERP price import failed; affected products keep their last known prices ({Updated} changed, {Adjusted} corrected before the failure): {Error}",
+                run.Updated, run.Adjusted, run.Error);
+        }
+
+        if (run.Adjusted > 0)
+        {
+            logger.LogWarning(
+                "ERP price import: {Adjusted} ERP prices broke the products' pricing rules; the guardrails' corrections were applied and queued for delivery back to the ERP: {Details}",
+                run.Adjusted, run.AdjustmentDetails);
         }
     }
 }

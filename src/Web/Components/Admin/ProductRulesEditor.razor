@@ -28,9 +28,9 @@
 
         <dl class="facts">
             <div><dt>Поточна ціна</dt><dd class="strong">@Uk.Price(_product.CurrentPrice)</dd></div>
-            <div><dt>Ідентифікатор у Dynamics 365</dt><dd class="wrap">@(_product.ExternalId ?? "не пов'язаний")</dd></div>
+            <div><dt>Ідентифікатор в ERP</dt><dd class="wrap">@(_product.ExternalId ?? "не пов'язаний")</dd></div>
         </dl>
-        <p class="muted small">Поточну ціну тут не змінити: її змінюють лише рішення менеджерів та імпорт із Dynamics 365. Правила нижче визначають, які ціни дозволені.</p>
+        <p class="muted small">Поточну ціну тут не змінити: її змінюють лише рішення менеджерів та імпорт з ERP. Правила нижче визначають, які ціни дозволені.</p>
 
         <form class="rules-form" @onsubmit="SaveAsync" @onsubmit:preventDefault>
             <div class="form-grid">

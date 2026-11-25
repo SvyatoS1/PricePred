@@ -16,7 +16,7 @@ internal sealed class HangfirePricePushTrigger(IBackgroundJobClient jobs, ILogge
         catch (Exception ex)
         {
             // The decision is already committed and its push is in the outbox: the scheduled run delivers it anyway.
-            logger.LogWarning(ex, "Could not queue an immediate Dynamics 365 price push; the scheduled run will deliver it");
+            logger.LogWarning(ex, "Could not queue an immediate ERP price push; the scheduled run will deliver it");
         }
     }
 }

@@ -1,7 +1,7 @@
 # PricePred — Dynamic Pricing Information System
 
 Decision-support system for e-commerce pricing managers: Random Forest demand forecast → price-grid search →
-elasticity → SHAP explanation → guardrails → manager review → optional push to Dynamics 365 Commerce.
+elasticity → SHAP explanation → guardrails → manager review → optional push to an ERP (Odoo, Dynamics 365 Commerce).
 Full specification: [CLAUDE.md](CLAUDE.md).
 
 ## Layout
@@ -10,7 +10,7 @@ Full specification: [CLAUDE.md](CLAUDE.md).
 |---|---|
 | `src/Domain` | Entities, enums, value objects. No dependencies. |
 | `src/Application` | Optimizer, guardrails, feature builder, interfaces. Depends only on Domain. |
-| `src/Infrastructure` | EF Core + Npgsql, ONNX inference, Hangfire jobs, Dynamics 365 clients (mock + Retail Server). |
+| `src/Infrastructure` | EF Core + Npgsql, ONNX inference, Hangfire jobs, ERP clients behind `IErpClient` (mock, Odoo, Dynamics 365 Retail Server). |
 | `src/Web` | ASP.NET Core API, Blazor Server dashboard, SignalR hub (`/pricingHub`). |
 | `ml/training` | Offline Python pipeline: Olist → features → RF → ONNX + SHAP. |
 | `ml/models` | Training output consumed by the app (`demand_forecast_model.onnx`, `model_meta.json`, …). |
@@ -85,7 +85,7 @@ Real-browser checks (Edge via Playwright, against a running seeded app) live in 
 | GET | `/api/products/{id}` | Product, rules and the price range allowed right now |
 | GET | `/api/products/{id}/audit` | Read-only price-change history (newest first) |
 | GET | `/api/recommendations/pending` | The review queue: `search`, `category`, `bindingOnly`, `sort`, `page`, `pageSize` |
-| GET | `/api/products/{id}/pushes` | The product's decided prices sent (or waiting to be sent) to Dynamics 365, newest first |
+| GET | `/api/products/{id}/pushes` | The product's decided prices sent (or waiting to be sent) to the ERP, newest first |
 | GET | `/api/dynamics/status` | Sync state: last (successful) price import, undelivered / failed pushes, latest errors |
 | POST | `/api/dynamics/pushes/retry-failed` | Put permanently failed pushes back in the delivery queue |
 | GET | `/api/products/{id}/rule-changes` | Who changed the product's pricing rules and how, newest first |
@@ -141,27 +141,67 @@ cannot be removed, even if two administrators act at the same moment.
 The recurring job `daily-price-recalculation` runs at 03:00 UTC (`Pricing:RecalculationHourUtc`). In Docker the model
 directory is mounted read-only at `/models`.
 
-### Dynamics 365 sync
+### ERP price sync (Odoo, Dynamics 365)
 
-Dynamics being slow or down never becomes an error of the dashboard or the API: decisions are saved, the system keeps
-working with the last known prices, and the dashboard's sync strip says what is late and why.
+The ERP being slow or down never becomes an error of the dashboard or the API: decisions are saved, the system keeps
+working with the last known prices, and the dashboard's sync strip says what is late and why. The ERP is reached through
+one interface, `IErpClient`, with three implementations selected by `Erp:Mode`.
 
-- **Prices out (outbox):** a confirmed or manual price of a product linked to Dynamics (`ExternalId`) is written to
+- **Prices out (outbox):** a confirmed or manual price of a product linked to the ERP (`ExternalId`) is written to
   `PricePushes` in the same transaction as the decision, then delivered by `DynamicsPushJob` (right after the decision and
-  every minute). Temporary failures retry with backoff (1, 2, 4 … minutes, at most `Dynamics:MaxRetryDelay`); permanent ones
+  every minute). Temporary failures retry with backoff (1, 2, 4 … minutes, at most `Erp:MaxRetryDelay`); permanent ones
   are parked as `Failed` until someone retries them. A newer decision supersedes an undelivered older price, so an old price
   is never sent after a new one (at most one undelivered push per product, enforced by a unique index).
-- **Prices in (import):** `DynamicsPriceImportJob` (`Dynamics:ImportCron`, default half past every hour, and right before
-  the nightly recalculation) reads the active prices and applies changed ones with an audit row of source `Dynamics`. It
-  never overwrites a newer local decision: not while its push is undelivered, and not for `Dynamics:PushSettleWindow`
-  (default 2 h) after delivery, because Commerce channels show a headquarters price change only after distribution jobs run.
-  A decision checks the product's price under a row lock, so an import in between cannot slip a price past the guardrails.
-- **Modes:** `Dynamics:Mode` = `Mock` (default: an in-memory Dynamics that starts from the catalog's prices) or `Retail`
-  (Commerce Scale Unit, application identity; settings under `Dynamics:Retail`, validated at startup). The Retail client
-  reads prices with the documented `GetActivePrices` API; **writing prices is not implemented yet** (Retail Server has no
-  price write operation; `CalculateSalesDocument` only calculates), so in `Retail` mode pushes fail visibly as permanent errors.
+- **Prices in (import):** `DynamicsPriceImportJob` (`Erp:ImportCron`, default half past every hour, and right before
+  the nightly recalculation) reads the active prices and applies changed ones with an audit row of source `Dynamics`
+  (shown as "ERP"). **Guardrails apply here too**, like to every price: an ERP price outside the product's rules (margin
+  floor, max change, price range) is clamped into the allowed interval, applied with an audit row of source
+  `GuardrailSystem`, and the corrected price is queued in `PricePushes` in the same transaction and sent back to the ERP, so
+  the shop does not keep selling at a forbidden price. The run counts these (`DynamicsSyncRuns.Adjusted`, with examples in
+  `AdjustmentDetails`), the dashboard's sync strip shows them, and the job logs them as a warning. The guardrails are
+  checked against the product's rules version, so a rule change in between makes the import skip the product until the next
+  run. It never overwrites a newer local decision: not while its push is undelivered, and not for
+  `Erp:PushSettleWindow` (default 2 h) after delivery, because some systems (Commerce channels) show a price change only
+  after distribution jobs run. A decision checks the product's price under a row lock, so an import in between cannot slip a
+  price past the guardrails. *(The job, table and audit-source names still say "Dynamics" from before the client became
+  system-neutral; renaming them needs a migration and is left for later.)*
+- **`Erp:Mode` = `Mock`** (default): an in-memory ERP that starts from the catalog's prices.
+- **`Erp:Mode` = `Odoo`:** Odoo Community (free, self-hosted) or Online, through the External JSON-2 API (Odoo 19+).
+  Products are matched by their *internal reference* (`default_code`) = `Product.ExternalId`; the price is the product's
+  sales price (`list_price`). A reference shared by several Odoo products is never guessed: reads leave it out, pushes fail
+  permanently. Settings: `Erp:Odoo:BaseUrl`, `Erp:Odoo:Database`, and the key in `Erp__Odoo__ApiKey` (environment variable).
+- **`Erp:Mode` = `DynamicsRetail`:** Dynamics 365 Commerce Scale Unit, application identity (`Erp:DynamicsRetail:*`, validated
+  at startup). Reads use the documented `GetActivePrices` API; **writing prices is not implemented** (Retail Server has no
+  price write operation; `CalculateSalesDocument` only calculates), so pushes fail visibly as permanent errors.
 - **Demo controls (Development only, mock mode):** `POST /dev/dynamics/outage?enabled=true|false` makes the mock unreachable;
-  `POST /dev/dynamics/price?externalId=…&price=…` changes a price "in headquarters"; `POST /dev/dynamics/import` runs an import now.
+  `POST /dev/dynamics/price?externalId=…&price=…` changes a price "in the ERP"; `POST /dev/dynamics/import` runs an import now.
+
+#### Try it against a local Odoo
+
+```powershell
+# Set ODOO_DB_PASSWORD in .env (it has a local-only default, but set it). Odoo has its own PostgreSQL service; both sit
+# behind the "erp" profile, so a plain "docker compose up" neither starts nor needs them.
+docker compose --profile erp up -d odoo-db
+docker compose --profile erp run --rm odoo odoo -d pricepred_erp -i sale_management --without-demo=all --stop-after-init --no-http   # once, ~2 min
+docker compose --profile erp up -d odoo                  # http://localhost:8069 (login admin / admin: change it)
+$env:ODOO_API_KEY = (sh docker/odoo/create_api_key.sh)   # shown once; stop odoo first if it complains
+python docker/odoo/seed_odoo.py                          # the catalog becomes Odoo products (reference = ExternalId)
+
+# Either the app container: put ERP_MODE=Odoo and ODOO_API_KEY=<key> in .env, then
+docker compose --profile erp up -d --build             # the app reaches Odoo as http://odoo:8069 (ODOO_APP_URL overrides)
+
+# ...or the app on the host:
+$env:Erp__Mode = "Odoo"; $env:Erp__Odoo__BaseUrl = "http://localhost:8069"; $env:Erp__Odoo__Database = "pricepred_erp"
+$env:Erp__Odoo__ApiKey = $env:ODOO_API_KEY
+dotnet run --project src/Web
+```
+
+With `ERP_MODE=Odoo` and no `ODOO_API_KEY` the app container refuses to start and names the missing setting. Without
+`ERP_MODE` it runs against the built-in mock, as before.
+
+A price changed in Odoo (Sales > Products) arrives with the next import; a price confirmed in the dashboard is written to
+the product's sales price within a minute. The API key acts as the Odoo user who created it; for anything beyond local
+use, create a dedicated integration user that can only read and edit products.
 
 ### Competitor prices
 

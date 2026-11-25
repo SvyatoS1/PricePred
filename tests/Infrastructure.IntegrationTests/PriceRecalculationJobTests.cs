@@ -15,7 +15,7 @@ public class PriceRecalculationJobTests
     private readonly IRecommendationGenerator _generator = Substitute.For<IRecommendationGenerator>();
     private readonly IRecalculationNotifier _notifier = Substitute.For<IRecalculationNotifier>();
     private readonly IProductRepository _productRepo = Substitute.For<IProductRepository>();
-    private readonly IDynamicsClient _dynamics = Substitute.For<IDynamicsClient>();
+    private readonly IErpClient _dynamics = Substitute.For<IErpClient>();
     private readonly IDynamicsSyncRunRepository _runs = Substitute.For<IDynamicsSyncRunRepository>();
 
     private PriceRecalculationJob Job(int productCount)
@@ -24,8 +24,8 @@ public class PriceRecalculationJobTests
             .Select(_ => new Product { Id = Guid.NewGuid(), CurrentPrice = 10m }).ToList();
         var productRepo = _productRepo;
         productRepo.GetActiveProductsAsync(Arg.Any<CancellationToken>()).Returns(products);
-        productRepo.GetLinkedPricesAsync(Arg.Any<CancellationToken>()).Returns(new[] { new LinkedProductPrice(Guid.NewGuid(), "1", 10m) });
-        _dynamics.GetActivePricesAsync(Arg.Any<IEnumerable<string>>()).Returns(Array.Empty<DynamicsPriceDto>());
+        productRepo.GetLinkedProductsAsync(Arg.Any<CancellationToken>()).Returns(new[] { new Product { Id = Guid.NewGuid(), ExternalId = "1", CurrentPrice = 10m } });
+        _dynamics.GetActivePricesAsync(Arg.Any<IEnumerable<string>>()).Returns(Array.Empty<ErpPriceDto>());
         var signals = Substitute.For<IProductSignalsProvider>();
         signals.GetSignalsAsync(Arg.Any<IReadOnlyCollection<Product>>(), Arg.Any<DateOnly>(), Arg.Any<CancellationToken>())
             .Returns(new Dictionary<Guid, ProductSignals>());
@@ -34,7 +34,8 @@ public class PriceRecalculationJobTests
             .Returns(new Dictionary<Guid, PriceRecommendation>());
 
         var useCase = new RecalculateAllPricesUseCase(productRepo, signals, recs, _generator, TimeProvider.System, new RecalculationOptions());
-        var import = new ImportDynamicsPricesUseCase(productRepo, _dynamics, _runs, TimeProvider.System, new DynamicsSyncOptions());
+        var import = new ImportDynamicsPricesUseCase(
+            productRepo, _dynamics, _runs, new PriceGuardrailService(), Substitute.For<IPricePushTrigger>(), TimeProvider.System, new ErpSyncOptions());
         return new PriceRecalculationJob(useCase, import, _notifier, NullLogger<PriceRecalculationJob>.Instance);
     }
 

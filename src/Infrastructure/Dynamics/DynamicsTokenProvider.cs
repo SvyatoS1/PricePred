@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using PricePred.Application.Common.Exceptions;
+using PricePred.Infrastructure.Erp;
 
 namespace PricePred.Infrastructure.Dynamics;
 
@@ -65,18 +66,18 @@ internal sealed class DynamicsTokenProvider(IHttpClientFactory httpClients, Dyna
             }),
         };
 
-        using var response = await DynamicsHttp.SendAsync(httpClients, request, "Microsoft Entra ID token request", ct);
+        using var response = await ErpHttp.SendAsync(httpClients, DynamicsRetailOptions.HttpClientName, request, "Microsoft Entra ID token request", ct);
         if (!response.IsSuccessStatusCode)
         {
             // 400/401 here means wrong tenant, client id, secret or resource: no retry fixes configuration.
-            throw await DynamicsHttp.ErrorAsync(response, "Microsoft Entra ID token request", ct,
+            throw await ErpHttp.ErrorAsync(response, "Microsoft Entra ID token request", ct,
                 transient: response.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.RequestTimeout || (int)response.StatusCode >= 500);
         }
 
         using var json = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
         var root = json.RootElement;
         if (!root.TryGetProperty("access_token", out var accessToken) || accessToken.GetString() is not { Length: > 0 } value)
-            throw new DynamicsSyncException("Microsoft Entra ID returned no access_token.", isTransient: false);
+            throw new ErpSyncException("Microsoft Entra ID returned no access_token.", isTransient: false);
 
         // The v1 endpoint sends expires_in as a string ("3599"), v2 as a number; accept both. Unknown: assume a short life.
         var seconds = root.TryGetProperty("expires_in", out var expiresIn) ? ReadSeconds(expiresIn) : null;

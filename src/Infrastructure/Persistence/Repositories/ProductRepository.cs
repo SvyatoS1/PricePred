@@ -14,38 +14,53 @@ internal sealed class ProductRepository(AppDbContext db) : IProductRepository
     public Task<Product?> GetByIdAsync(Guid productId, CancellationToken ct = default) =>
         db.Products.AsNoTracking().FirstOrDefaultAsync(p => p.Id == productId, ct);
 
-    public async Task<IReadOnlyList<LinkedProductPrice>> GetLinkedPricesAsync(CancellationToken ct = default) =>
+    public async Task<IReadOnlyList<Product>> GetLinkedProductsAsync(CancellationToken ct = default) =>
         await db.Products.AsNoTracking()
             .Where(p => p.ExternalId != null && p.ExternalId != "")
             .OrderBy(p => p.ExternalId)
-            .Select(p => new LinkedProductPrice(p.Id, p.ExternalId!, p.CurrentPrice))
             .ToListAsync(ct);
 
     public async Task<bool> TryApplyExternalPriceAsync(ExternalPriceChange change, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(change);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(change.NewPrice, 0m);
+        if (change.Source is not (AuditSource.Dynamics or AuditSource.GuardrailSystem))
+            throw new ArgumentException("An imported price is recorded as Dynamics (as read) or GuardrailSystem (corrected).", nameof(change));
+        if (change.NewPrice == change.ExpectedCurrentPrice && change.CorrectionPushExternalId is null)
+            throw new ArgumentException("Nothing to apply: the price does not change and no correction is queued.", nameof(change));
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
 
-        // One conditional statement: the price is replaced only if nobody changed it since the import read it, and no newer
-        // local price is still on its way to Dynamics (undelivered, or delivered too recently to be visible there). A manager
-        // decision in progress holds the row lock; this statement then waits and re-checks the committed price.
+        // One conditional statement: the price is replaced only if nobody changed it (or the rules the guardrails checked it
+        // against) since the import read it, and no newer local price is still on its way to the ERP (undelivered, or
+        // delivered too recently to be visible there). It also locks the row until commit, even when the value stays the same,
+        // so a manager decision in progress makes this wait and re-check, and a decision starting now waits for this one.
         var cutoff = change.RecentDeliveryCutoff;
+        var rulesVersion = change.ExpectedRulesVersion;
         var updated = await db.Products
             .Where(p => p.Id == change.ProductId && p.CurrentPrice == change.ExpectedCurrentPrice)
+            .Where(p => rulesVersion == null || p.RulesVersion == rulesVersion)
             .Where(p => !db.PricePushes.Any(x => x.ProductId == p.Id
                 && (x.Status == PricePushStatus.Pending || x.Status == PricePushStatus.Failed
                     || (x.Status == PricePushStatus.Succeeded && x.CompletedAt > cutoff))))
             .ExecuteUpdateAsync(s => s.SetProperty(p => p.CurrentPrice, change.NewPrice), ct);
         if (updated == 0) return false;   // skipped: nothing written, the transaction is disposed
 
-        var entry = new AuditLogEntry
+        // The audit log records price CHANGES: a correction that leaves the price where it was only queues the push.
+        var entry = change.NewPrice == change.ExpectedCurrentPrice ? null : new AuditLogEntry
         {
             ProductId = change.ProductId, OldPrice = change.ExpectedCurrentPrice, NewPrice = change.NewPrice,
-            Source = AuditSource.Dynamics, Timestamp = change.ObservedAt,   // no user and no model: the change came from Dynamics 365
+            Source = change.Source, Timestamp = change.ObservedAt,   // no user and no model: the ERP, or the guardrails
         };
-        db.AuditLog.Add(entry);
+        // No undelivered push exists (checked above, under the row lock), so this is the product's only one
+        // (UX_PricePushes_Unsettled). A later manager decision supersedes it like any older push.
+        var push = change.CorrectionPushExternalId is not { } externalId ? null : new PricePush
+        {
+            Id = Guid.NewGuid(), ProductId = change.ProductId, ExternalProductId = externalId, Price = change.NewPrice,
+            Status = PricePushStatus.Pending, CreatedAt = change.ObservedAt, NextAttemptAt = change.ObservedAt,
+        };
+        if (entry is not null) db.AuditLog.Add(entry);
+        if (push is not null) db.PricePushes.Add(push);
         try
         {
             await db.SaveChangesAsync(ct);
@@ -54,7 +69,9 @@ internal sealed class ProductRepository(AppDbContext db) : IProductRepository
         }
         finally
         {
-            db.Entry(entry).State = EntityState.Detached;
+            // Only what this method added: the context may be shared with other repositories of the same scope.
+            if (entry is not null) db.Entry(entry).State = EntityState.Detached;
+            if (push is not null) db.Entry(push).State = EntityState.Detached;
         }
     }
 

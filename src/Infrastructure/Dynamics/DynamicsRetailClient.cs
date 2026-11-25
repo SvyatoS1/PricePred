@@ -6,6 +6,7 @@ using System.Text.Json;
 using PricePred.Application.Common.Exceptions;
 using PricePred.Application.Common.Interfaces;
 using PricePred.Application.Common.Models;
+using PricePred.Infrastructure.Erp;
 
 namespace PricePred.Infrastructure.Dynamics;
 
@@ -23,7 +24,7 @@ namespace PricePred.Infrastructure.Dynamics;
 /// </para>
 /// </summary>
 internal sealed class DynamicsRetailClient(
-    IHttpClientFactory httpClients, DynamicsTokenProvider tokens, DynamicsRetailOptions options, TimeProvider time) : IDynamicsClient
+    IHttpClientFactory httpClients, DynamicsTokenProvider tokens, DynamicsRetailOptions options, TimeProvider time) : IErpClient
 {
     internal const string WriteNotConfiguredMessage =
         "Writing prices to Dynamics 365 is not configured: Retail Server has no price write operation " +
@@ -32,7 +33,7 @@ internal sealed class DynamicsRetailClient(
     /// <summary>Exact names matter: OData parameters are case-sensitive, so no naming policy is applied.</summary>
     private static readonly JsonSerializerOptions RequestJson = new();
 
-    public async Task<IEnumerable<DynamicsPriceDto>> GetActivePricesAsync(IEnumerable<string> externalProductIds)
+    public async Task<IEnumerable<ErpPriceDto>> GetActivePricesAsync(IEnumerable<string> externalProductIds)
     {
         ArgumentNullException.ThrowIfNull(externalProductIds);
 
@@ -43,7 +44,7 @@ internal sealed class DynamicsRetailClient(
             if (long.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var recordId) && recordId > 0)
                 idByRecordId.TryAdd(recordId, id);   // keeps the caller's spelling, e.g. leading zeros
         }
-        if (idByRecordId.Count == 0) return Array.Empty<DynamicsPriceDto>();
+        if (idByRecordId.Count == 0) return Array.Empty<ErpPriceDto>();
 
         var body = new
         {
@@ -57,14 +58,14 @@ internal sealed class DynamicsRetailClient(
         using var response = await SendAsync(HttpMethod.Post, "Products/GetActivePrices", JsonContent.Create(body, options: RequestJson));
         using var json = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
         if (!json.RootElement.TryGetProperty("value", out var values) || values.ValueKind != JsonValueKind.Array)
-            throw new DynamicsSyncException("GetActivePrices returned no \"value\" array.", isTransient: false);
+            throw new ErpSyncException("GetActivePrices returned no \"value\" array.", isTransient: false);
 
-        var prices = new List<DynamicsPriceDto>();
+        var prices = new List<ErpPriceDto>();
         foreach (var item in values.EnumerateArray())
         {
             if (!item.TryGetProperty("ProductId", out var productId) || !productId.TryGetInt64(out var recordId)) continue;
             if (!idByRecordId.TryGetValue(recordId, out var externalId)) continue;
-            prices.Add(new DynamicsPriceDto(externalId, ActivePrice(item)));
+            prices.Add(new ErpPriceDto(externalId, ActivePrice(item)));
         }
         return prices;
     }
@@ -73,7 +74,7 @@ internal sealed class DynamicsRetailClient(
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(externalProductId);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(newPrice, 0m);
-        throw new DynamicsSyncException(WriteNotConfiguredMessage, isTransient: false);
+        throw new ErpSyncException(WriteNotConfiguredMessage, isTransient: false);
     }
 
     /// <summary>
@@ -100,7 +101,7 @@ internal sealed class DynamicsRetailClient(
         request.Headers.Add("OUN", options.OperatingUnitNumber);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
 
-        var response = await DynamicsHttp.SendAsync(httpClients, request, what, CancellationToken.None);
+        var response = await ErpHttp.SendAsync(httpClients, DynamicsRetailOptions.HttpClientName, request, what, CancellationToken.None);
         if (response.IsSuccessStatusCode) return response;
 
         using (response)
@@ -110,9 +111,9 @@ internal sealed class DynamicsRetailClient(
                 // The cached token may have been revoked: fetch a new one next time. If the app is simply not registered in
                 // headquarters this keeps failing, and the error text says so on the dashboard.
                 tokens.Invalidate(token);
-                throw await DynamicsHttp.ErrorAsync(response, what, CancellationToken.None, transient: true);
+                throw await ErpHttp.ErrorAsync(response, what, CancellationToken.None, transient: true);
             }
-            throw await DynamicsHttp.ErrorAsync(response, what, CancellationToken.None);
+            throw await ErpHttp.ErrorAsync(response, what, CancellationToken.None);
         }
     }
 }

@@ -51,7 +51,7 @@ public static class Uk
         AuditSource.Model => "Модель",
         AuditSource.GuardrailSystem => "Система обмежень",
         AuditSource.Manager => "Менеджер",
-        AuditSource.Dynamics => "Dynamics 365",
+        AuditSource.Dynamics => "ERP",
         _ => source.ToString(),
     };
 

@@ -1,0 +1,54 @@
+@startuml 02_usecase
+' Діаграма варіантів використання. Джерела: src/Web/Controllers/*.cs (ролі), Components/Pages/*.razor.
+left to right direction
+title Варіанти використання PricePred
+
+actor "Менеджер з ціноутворення\n(PricingManager)" as Mgr
+actor "Адміністратор\n(Administrator)" as Adm
+actor "Планувальник Hangfire" as Sch
+actor "Odoo (ERP)" as Erp
+
+rectangle PricePred {
+  usecase "Увійти / змінити свій пароль" as UC1
+  usecase "Переглянути чергу рекомендацій" as UC2
+  usecase "Переглянути пояснення SHAP та межі ціни" as UC3
+  usecase "Підтвердити рекомендовану ціну" as UC4
+  usecase "Ввести власну ціну" as UC5
+  usecase "Переглянути історію товару\n(аудит, передачі в ERP)" as UC6
+  usecase "Переглянути стан синхронізації з ERP" as UC7
+  usecase "Повторити передачу цін, що не вдалися" as UC8
+  usecase "Керувати користувачами" as UC9
+  usecase "Змінити правила цін товару\n(маржа, ліміт зміни, дефіцит)" as UC10
+  usecase "Запустити фонове завдання зараз\n(/api/admin/jobs, /hangfire)" as UC11
+  usecase "Нічний перерахунок рекомендацій" as UC12
+  usecase "Імпорт цін з ERP" as UC13
+  usecase "Доставка підтверджених цін у ERP" as UC14
+  usecase "Збір цін конкурентів" as UC15
+  usecase "Перевірка обмежень (guardrails)" as UC16
+}
+
+Mgr --> UC1
+Mgr --> UC2
+Mgr --> UC3
+Mgr --> UC4
+Mgr --> UC5
+Mgr --> UC6
+Mgr --> UC7
+Mgr --> UC8
+Adm --> UC1
+Adm --> UC9
+Adm --> UC10
+Adm --> UC11
+Adm --> UC2
+Adm --> UC4
+Adm --> UC5
+Sch --> UC12
+Sch --> UC13
+Sch --> UC14
+Sch --> UC15
+UC13 --> Erp : читає list_price
+UC14 --> Erp : пише list_price
+UC4 ..> UC16 : <<include>>
+UC5 ..> UC16 : <<include>>
+UC12 ..> UC13 : <<include>>
+@enduml

@@ -20,9 +20,9 @@ public sealed class DynamicsPushJob(PushPendingPricesUseCase useCase, ILogger<Dy
         if (result.Attempted == 0) return;   // the common case: nothing queued, nothing worth a log line
 
         logger.LogInformation(
-            "Dynamics 365 price push: {Delivered} delivered, {Retrying} to retry, {Failed} failed permanently, {Superseded} superseded{Stopped}",
+            "ERP price push: {Delivered} delivered, {Retrying} to retry, {Failed} failed permanently, {Superseded} superseded{Stopped}",
             result.Delivered, result.Retrying, result.Failed, result.Superseded,
-            result.StoppedEarly ? "; stopped early because Dynamics 365 kept failing" : string.Empty);
+            result.StoppedEarly ? "; stopped early because the ERP kept failing" : string.Empty);
         foreach (var failure in result.Failures.Take(20))
         {
             logger.LogWarning("Price push {PushId} for product {ProductId} (Dynamics id {ExternalId}) failed, {Next}: {Error}",

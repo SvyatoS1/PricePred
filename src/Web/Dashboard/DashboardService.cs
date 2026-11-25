@@ -5,7 +5,7 @@ using PricePred.Application.Dynamics;
 using PricePred.Application.Pricing;
 using PricePred.Application.Recommendations;
 using PricePred.Domain.Entities;
-using PricePred.Infrastructure.Dynamics;
+using PricePred.Infrastructure.Erp;
 
 namespace PricePred.Web.Dashboard;
 
@@ -89,8 +89,9 @@ internal sealed class DashboardService(IServiceScopeFactory scopes, Authenticati
 
     public Task<SyncStatusView> GetSyncStatusAsync(CancellationToken ct = default) =>
         InScopeAsync(async sp => new SyncStatusView(
-            sp.GetRequiredService<DynamicsOptions>().IsMock,
-            await sp.GetRequiredService<DynamicsSyncStatusQuery>().GetAsync(ct)));
+            sp.GetRequiredService<ErpOptions>().IsMock,
+            await sp.GetRequiredService<DynamicsSyncStatusQuery>().GetAsync(ct),
+            sp.GetRequiredService<ErpOptions>().SystemName));
 
     public Task<IReadOnlyList<ProductRuleChangeItem>> GetRuleChangesAsync(Guid productId, CancellationToken ct = default) =>
         InScopeAsync(sp => sp.GetRequiredService<IProductRepository>().GetRuleChangesAsync(productId, PushRows, ct));
@@ -111,7 +112,7 @@ internal sealed class DashboardService(IServiceScopeFactory scopes, Authenticati
         ConfirmRecommendationUseCase.ConcurrentRulesChangeReason =>
             "Адміністратор щойно змінив правила цього товару, поки зберігалося рішення. Нічого не змінено — оновіть дані та вирішіть ще раз.",
         ConfirmRecommendationUseCase.ConcurrentPriceChangeReason =>
-            "Ціну товару щойно змінено (наприклад, імпортом цін із Dynamics 365), поки зберігалося рішення. Нічого не змінено — оновіть дані та вирішіть ще раз.",
+            "Ціну товару щойно змінено (наприклад, імпортом цін з ERP), поки зберігалося рішення. Нічого не змінено — оновіть дані та вирішіть ще раз.",
         ConfirmRecommendationUseCase.PriceChangedReason =>
             "Ціну товару змінено після розрахунку рекомендації, і рекомендована ціна вже не вкладається в правила навколо нової ціни. Дочекайтеся нового перерахунку.",
         ConfirmRecommendationUseCase.RulesConflictReason =>

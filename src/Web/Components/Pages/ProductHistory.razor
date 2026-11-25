@@ -93,14 +93,14 @@ else
     </section>
 
     <section aria-labelledby="sync-title">
-        <h2 id="sync-title">Передача цін у Dynamics 365</h2>
+        <h2 id="sync-title">Передача цін в ERP</h2>
         @if (string.IsNullOrWhiteSpace(_product.Product.ExternalId))
         {
-            <p class="muted">Товар не пов'язаний з Dynamics 365, тому ціни туди не передаються.</p>
+            <p class="muted">Товар не пов'язаний з ERP, тому ціни туди не передаються.</p>
         }
         else
         {
-            <p class="muted small">Ідентифікатор товару в Dynamics 365: @_product.Product.ExternalId</p>
+            <p class="muted small">Ідентифікатор товару в ERP: @_product.Product.ExternalId</p>
             @if (_pushes.Count == 0)
             {
                 <p class="muted">Ціни цього товару ще не передавалися.</p>

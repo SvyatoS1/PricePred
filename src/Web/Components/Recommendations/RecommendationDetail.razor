@@ -182,7 +182,7 @@
             var result = await action();
             if (result.Succeeded)
             {
-                var sync = result.DynamicsPushQueued ? " Її буде передано в Dynamics 365." : "";
+                var sync = result.DynamicsPushQueued ? " Її буде передано в ERP." : "";
                 _message = (true, result.Kind, $"{successText} Нова ціна: {Uk.Price(result.NewPrice ?? 0)}.{sync}");
                 _notice = null;
                 await LoadAsync();            // the recommendation just left the queue; refresh product price and state

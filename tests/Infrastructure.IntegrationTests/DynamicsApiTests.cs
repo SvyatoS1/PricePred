@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using PricePred.Application.Dynamics;
 using PricePred.Domain.Entities;
 using PricePred.Domain.Enums;
+using PricePred.Infrastructure.Erp;
 using PricePred.Infrastructure.Dynamics;
 using PricePred.Infrastructure.Persistence.Repositories;
 
@@ -36,7 +37,7 @@ public class DynamicsApiTests(DatabaseFixture db) : IAsyncLifetime
         return _factory.DisposeAsync().AsTask();
     }
 
-    private MockDynamicsClient Mock => _factory.Services.GetRequiredService<MockDynamicsClient>();
+    private MockErpClient Mock => _factory.Services.GetRequiredService<MockErpClient>();
 
     private async Task<Product> LinkedProductWithRecommendationAsync(decimal recommended = 105m)
     {

@@ -134,7 +134,7 @@ internal sealed class AuditLogEntryConfiguration : IEntityTypeConfiguration<Audi
     }
 }
 
-/// <summary>Outbox of decided prices for Dynamics 365. Never deleted: it is also the delivery history.</summary>
+/// <summary>Outbox of decided (or guardrail-corrected) prices for the ERP. Never deleted: it is also the delivery history.</summary>
 internal sealed class PricePushConfiguration : IEntityTypeConfiguration<PricePush>
 {
     public void Configure(EntityTypeBuilder<PricePush> b)
@@ -169,10 +169,11 @@ internal sealed class DynamicsSyncRunConfiguration : IEntityTypeConfiguration<Dy
     public void Configure(EntityTypeBuilder<DynamicsSyncRun> b)
     {
         b.ToTable("DynamicsSyncRuns", t => t.HasCheckConstraint("CK_DynamicsSyncRuns_Counts",
-            "\"Requested\" >= 0 AND \"Received\" >= 0 AND \"Updated\" >= 0 AND \"Skipped\" >= 0 AND \"Missing\" >= 0"));
+            "\"Requested\" >= 0 AND \"Received\" >= 0 AND \"Updated\" >= 0 AND \"Skipped\" >= 0 AND \"Missing\" >= 0 AND \"Adjusted\" >= 0"));
         b.HasKey(r => r.Id);
         b.Property(r => r.Id).UseIdentityByDefaultColumn();
         b.Property(r => r.Error).HasMaxLength(2000);
+        b.Property(r => r.AdjustmentDetails).HasMaxLength(2000);
         b.HasIndex(r => r.FinishedAt).IsDescending();
     }
 }

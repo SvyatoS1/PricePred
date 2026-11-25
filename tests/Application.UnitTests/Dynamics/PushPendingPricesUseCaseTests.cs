@@ -17,9 +17,9 @@ public class PushPendingPricesUseCaseTests
 
     private static readonly DateTimeOffset Now = new(2026, 10, 25, 12, 0, 0, TimeSpan.Zero);
     private readonly IPricePushRepository _pushes = Substitute.For<IPricePushRepository>();
-    private readonly IDynamicsClient _dynamics = Substitute.For<IDynamicsClient>();
+    private readonly IErpClient _dynamics = Substitute.For<IErpClient>();
     private readonly List<PushAttemptResult> _recorded = new();
-    private readonly DynamicsSyncOptions _options = new() { MaxConsecutiveFailures = 3, MaxRetryDelay = TimeSpan.FromHours(1) };
+    private readonly ErpSyncOptions _options = new() { MaxConsecutiveFailures = 3, MaxRetryDelay = TimeSpan.FromHours(1) };
 
     public PushPendingPricesUseCaseTests()
     {
@@ -76,7 +76,7 @@ public class PushPendingPricesUseCaseTests
     public async Task ATemporaryFailure_StaysPending_WithTheErrorAndABackoff()
     {
         var push = Push(attempts: 2);   // this is the third failed attempt: 4 minutes
-        _dynamics.PushRecommendedPriceAsync(push.ExternalProductId, push.Price).ThrowsAsync(new DynamicsSyncException("Retail Server returned 503", isTransient: true));
+        _dynamics.PushRecommendedPriceAsync(push.ExternalProductId, push.Price).ThrowsAsync(new ErpSyncException("Retail Server returned 503", isTransient: true));
 
         var result = await Sut(push).ExecuteAsync();
 
@@ -104,7 +104,7 @@ public class PushPendingPricesUseCaseTests
     public async Task APermanentFailure_IsParkedAsFailed_WithoutAnotherAttempt()
     {
         var push = Push();
-        _dynamics.PushRecommendedPriceAsync(push.ExternalProductId, push.Price).ThrowsAsync(new DynamicsSyncException("Unknown product", isTransient: false));
+        _dynamics.PushRecommendedPriceAsync(push.ExternalProductId, push.Price).ThrowsAsync(new ErpSyncException("Unknown product", isTransient: false));
 
         var result = await Sut(push).ExecuteAsync();
 
@@ -129,7 +129,7 @@ public class PushPendingPricesUseCaseTests
     public async Task AfterSeveralTemporaryFailuresInARow_TheRunStops_AndLeavesTheRestUntouchedForTheNextRun()
     {
         var pushes = Enumerable.Range(0, 6).Select(i => Push(i.ToString())).ToArray();
-        _dynamics.PushRecommendedPriceAsync(default!, default).ThrowsAsyncForAnyArgs(new DynamicsSyncException("down", isTransient: true));
+        _dynamics.PushRecommendedPriceAsync(default!, default).ThrowsAsyncForAnyArgs(new ErpSyncException("down", isTransient: true));
 
         var result = await Sut(pushes).ExecuteAsync();
 
@@ -144,7 +144,7 @@ public class PushPendingPricesUseCaseTests
     {
         var pushes = Enumerable.Range(0, 5).Select(i => Push(i.ToString())).ToArray();
         _dynamics.PushRecommendedPriceAsync(Arg.Is<string>(id => id != "2"), Arg.Any<decimal>())
-            .ThrowsAsync(new DynamicsSyncException("flaky", isTransient: true));
+            .ThrowsAsync(new ErpSyncException("flaky", isTransient: true));
 
         var result = await Sut(pushes).ExecuteAsync();
 
@@ -156,7 +156,7 @@ public class PushPendingPricesUseCaseTests
     public async Task PermanentFailures_DoNotTripTheBreaker()
     {
         var pushes = Enumerable.Range(0, 5).Select(i => Push(i.ToString())).ToArray();
-        _dynamics.PushRecommendedPriceAsync(default!, default).ThrowsAsyncForAnyArgs(new DynamicsSyncException("rejected", isTransient: false));
+        _dynamics.PushRecommendedPriceAsync(default!, default).ThrowsAsyncForAnyArgs(new ErpSyncException("rejected", isTransient: false));
 
         var result = await Sut(pushes).ExecuteAsync();
 
@@ -213,7 +213,7 @@ public class PushPendingPricesUseCaseTests
         claimed.Id = listed.Id;
         claimed.Attempts = 4;   // e.g. another run attempted it in the meantime
         _pushes.TryClaimAsync(listed.Id, Arg.Any<DateTime>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>()).Returns(claimed);
-        _dynamics.PushRecommendedPriceAsync(default!, default).ThrowsAsyncForAnyArgs(new DynamicsSyncException("503", isTransient: true));
+        _dynamics.PushRecommendedPriceAsync(default!, default).ThrowsAsyncForAnyArgs(new ErpSyncException("503", isTransient: true));
 
         await sut.ExecuteAsync();
 
@@ -289,7 +289,7 @@ public class PushPendingPricesUseCaseTests
     [Fact]
     public void Errors_AreTruncatedToFitTheColumn()
     {
-        var text = PushPendingPricesUseCase.Describe(new DynamicsSyncException(new string('x', 5000), isTransient: true));
+        var text = PushPendingPricesUseCase.Describe(new ErpSyncException(new string('x', 5000), isTransient: true));
 
         Assert.Equal(PushPendingPricesUseCase.MaxErrorLength, text.Length);
     }

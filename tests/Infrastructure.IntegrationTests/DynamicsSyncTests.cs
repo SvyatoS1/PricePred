@@ -6,6 +6,7 @@ using PricePred.Application.Pricing;
 using PricePred.Application.Recommendations;
 using PricePred.Domain.Entities;
 using PricePred.Domain.Enums;
+using PricePred.Infrastructure.Erp;
 using PricePred.Infrastructure.Dynamics;
 using PricePred.Infrastructure.Jobs;
 using PricePred.Infrastructure.Persistence;
@@ -267,6 +268,78 @@ public class DynamicsSyncRepositoryTests(DatabaseFixture db)
         Assert.True(await ApplyExternalAsync(product.Id, 100m, 103m));
     }
 
+    private async Task<bool> ApplyCorrectionAsync(Product product, decimal newPrice, int? rulesVersion = 1)
+    {
+        await using var ctx = db.AppContext();
+        return await new ProductRepository(ctx).TryApplyExternalPriceAsync(new ExternalPriceChange(
+            product.Id, 100m, newPrice, DateTime.UtcNow, DateTime.UtcNow.AddHours(-2),
+            AuditSource.GuardrailSystem, rulesVersion, CorrectionPushExternalId: product.ExternalId));
+    }
+
+    [RequiresDockerFact]
+    public async Task ApplyExternalPrice_ACorrection_IsAuditedAsTheGuardrails_AndQueuedBackToTheErp_InOneGo()
+    {
+        var (product, _) = await ProductAndUserAsync();
+
+        Assert.True(await ApplyCorrectionAsync(product, 110m));
+
+        Assert.Equal(110m, await PriceOfAsync(product.Id));
+        await using var verify = db.AppContext();
+        var audit = await verify.AuditLog.AsNoTracking().SingleAsync(a => a.ProductId == product.Id);
+        Assert.Equal((AuditSource.GuardrailSystem, 100m, 110m, (Guid?)null), (audit.Source, audit.OldPrice, audit.NewPrice, audit.UserId));
+        var push = Assert.Single(await PushesAsync(product.Id));
+        Assert.Equal((PricePushStatus.Pending, 110m, product.ExternalId, (Guid?)null),
+            (push.Status, push.Price, push.ExternalProductId, push.RecommendationId));
+    }
+
+    [RequiresDockerFact]
+    public async Task ApplyExternalPrice_ACorrectionThatKeepsThePrice_QueuesOnlyThePush_WithoutAnAuditRow()
+    {
+        var (product, _) = await ProductAndUserAsync();
+
+        Assert.True(await ApplyCorrectionAsync(product, 100m));
+
+        Assert.Equal(100m, await PriceOfAsync(product.Id));
+        await using var verify = db.AppContext();
+        Assert.Empty(await verify.AuditLog.Where(a => a.ProductId == product.Id).ToListAsync());   // no price change to record
+        Assert.Equal(100m, Assert.Single(await PushesAsync(product.Id)).Price);
+    }
+
+    [RequiresDockerFact]
+    public async Task ApplyExternalPrice_RefusesWhenTheRulesChangedAfterTheGuardrailsCheckedThePrice()
+    {
+        var (product, _) = await ProductAndUserAsync();   // rules version 1
+
+        Assert.False(await ApplyCorrectionAsync(product, 110m, rulesVersion: 2));
+
+        Assert.Equal(100m, await PriceOfAsync(product.Id));
+        Assert.Empty(await PushesAsync(product.Id));
+    }
+
+    [RequiresDockerFact]
+    public async Task ApplyExternalPrice_ACorrectionIsNotQueuedNextToAnUndeliveredDecision()
+    {
+        var (product, userId) = await ProductAndUserAsync();
+        await DecideAsync(product, userId, 105m);   // the manager's price is on its way
+
+        Assert.False(await ApplyCorrectionAsync(product, 110m));
+
+        Assert.Equal(105m, Assert.Single(await PushesAsync(product.Id)).Price);   // still only the manager's push
+    }
+
+    [RequiresDockerFact]
+    public async Task ApplyExternalPrice_ALaterDecision_SupersedesTheCorrection()
+    {
+        var (product, userId) = await ProductAndUserAsync();
+        Assert.True(await ApplyCorrectionAsync(product, 110m));
+
+        Assert.Equal(DecisionResult.Applied, await DecideAsync(product, userId, 105m, expected: 110m));
+
+        var pushes = await PushesAsync(product.Id);
+        Assert.Equal(new[] { PricePushStatus.Superseded, PricePushStatus.Pending }, pushes.Select(p => p.Status));
+        Assert.Equal(105m, pushes[1].Price);
+    }
+
     // ---------------------------------------------------------------- outbox repository
     [RequiresDockerFact]
     public async Task GetDue_ReturnsOnlyPendingPushesWhoseTimeHasCome()
@@ -445,7 +518,7 @@ public class DynamicsSyncFlowTests(DatabaseFixture db)
         /// <summary>A fresh context on the same database (what a new DI scope would get).</summary>
         public AppDbContext NewContext() => new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(_connectionString).Options);
 
-        public MockDynamicsClient Mock() => new(async (ids, ct) =>
+        public MockErpClient Mock() => new(async (ids, ct) =>
         {
             await using var ctx = NewContext();
             var wanted = ids.ToList();
@@ -456,7 +529,7 @@ public class DynamicsSyncFlowTests(DatabaseFixture db)
         public ValueTask DisposeAsync() => Db.DisposeAsync();
     }
 
-    private static readonly DynamicsSyncOptions Options = new();
+    private static readonly ErpSyncOptions Options = new();
 
     private static async Task<(Product Product, PriceRecommendation Rec, Guid UserId)> SeedAsync(AppDbContext ctx, string? externalId, decimal recommended)
     {
@@ -472,11 +545,12 @@ public class DynamicsSyncFlowTests(DatabaseFixture db)
     private static ConfirmRecommendationUseCase Confirm(AppDbContext ctx) => new(
         new ProductRepository(ctx), new PriceRecommendationRepository(ctx), new PriceGuardrailService(), TimeProvider.System, new ScheduledOnlyPricePushTrigger());
 
-    private static PushPendingPricesUseCase Push(AppDbContext ctx, IDynamicsClient dynamics) =>
+    private static PushPendingPricesUseCase Push(AppDbContext ctx, IErpClient dynamics) =>
         new(new PricePushRepository(ctx), dynamics, TimeProvider.System, Options);
 
-    private static ImportDynamicsPricesUseCase Import(AppDbContext ctx, IDynamicsClient dynamics) =>
-        new(new ProductRepository(ctx), dynamics, new DynamicsSyncRunRepository(ctx), TimeProvider.System, Options);
+    private static ImportDynamicsPricesUseCase Import(AppDbContext ctx, IErpClient dynamics) =>
+        new(new ProductRepository(ctx), dynamics, new DynamicsSyncRunRepository(ctx), new PriceGuardrailService(),
+            new ScheduledOnlyPricePushTrigger(), TimeProvider.System, Options);
 
     [RequiresDockerFact]
     public async Task ConfirmedPrice_TravelsThroughTheOutboxToDynamics_AndTheNextImportAgrees()
@@ -523,6 +597,36 @@ public class DynamicsSyncFlowTests(DatabaseFixture db)
     }
 
     [RequiresDockerFact]
+    public async Task AnErpPriceThatBreaksTheRules_IsCorrectedHere_AndTheCorrectionIsWrittenBackToTheErp()
+    {
+        await using var iso = await Isolated.CreateAsync(db);
+        var erp = iso.Mock();
+        var (product, _, _) = await SeedAsync(iso.Db, "5637144003", 100m);   // cost 60, +-10% -> allowed [90, 110]
+        await erp.GetActivePricesAsync(new[] { "5637144003" });             // the ERP knows the product at 100...
+        erp.SetPrice("5637144003", 150m);                                   // ...then someone raises it by 50% there
+
+        var run = await Import(iso.NewContext(), erp).ExecuteAsync();
+
+        Assert.True(run.Succeeded);
+        Assert.Equal((0, 1), (run.Updated, run.Adjusted));
+        Assert.Contains("5637144003: ERP 150.00 -> 110.00", run.AdjustmentDetails);
+        await using (var verify = iso.NewContext())
+        {
+            Assert.Equal(110m, (await verify.Products.SingleAsync(p => p.Id == product.Id)).CurrentPrice);
+            Assert.Equal(AuditSource.GuardrailSystem, (await verify.AuditLog.SingleAsync(a => a.ProductId == product.Id)).Source);
+            var stored = await verify.DynamicsSyncRuns.AsNoTracking().SingleAsync(r => r.Id == run.Id);
+            Assert.Equal((1, run.AdjustmentDetails), (stored.Adjusted, stored.AdjustmentDetails));
+        }
+
+        var pushed = await Push(iso.NewContext(), erp).ExecuteAsync();
+
+        Assert.Equal(1, pushed.Delivered);
+        Assert.Equal(110m, (await erp.GetActivePricesAsync(new[] { "5637144003" })).Single().Price);   // the ERP is back within the rules
+        var next = await Import(iso.NewContext(), erp).ExecuteAsync();
+        Assert.Equal((0, 0), (next.Updated, next.Adjusted));   // and the next import agrees
+    }
+
+    [RequiresDockerFact]
     public async Task DynamicsDown_TheDecisionStands_ThePushWaits_TheImportFailsQuietly_AndThePricesAreTheLastKnownOnes()
     {
         await using var iso = await Isolated.CreateAsync(db);
@@ -561,14 +665,14 @@ public class DynamicsSyncFlowTests(DatabaseFixture db)
     }
 
     /// <summary>A Dynamics whose first send hangs until released: a slow request while another run starts.</summary>
-    private sealed class SlowDynamics : IDynamicsClient
+    private sealed class SlowDynamics : IErpClient
     {
         public readonly List<decimal> Sent = new();
         public readonly TaskCompletionSource FirstSendStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public readonly TaskCompletionSource ReleaseFirstSend = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public Task<IEnumerable<Application.Common.Models.DynamicsPriceDto>> GetActivePricesAsync(IEnumerable<string> ids) =>
-            Task.FromResult(Enumerable.Empty<Application.Common.Models.DynamicsPriceDto>());
+        public Task<IEnumerable<Application.Common.Models.ErpPriceDto>> GetActivePricesAsync(IEnumerable<string> ids) =>
+            Task.FromResult(Enumerable.Empty<Application.Common.Models.ErpPriceDto>());
 
         public async Task PushRecommendedPriceAsync(string externalProductId, decimal newPrice)
         {

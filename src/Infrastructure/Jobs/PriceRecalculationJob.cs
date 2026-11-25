@@ -61,7 +61,7 @@ public sealed class PriceRecalculationJob(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.LogWarning(ex, "Dynamics 365 price import before the recalculation failed; recalculating with the last known prices");
+            logger.LogWarning(ex, "ERP price import before the recalculation failed; recalculating with the last known prices");
         }
     }
 }

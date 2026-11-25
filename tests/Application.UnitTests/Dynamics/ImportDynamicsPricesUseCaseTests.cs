@@ -4,7 +4,9 @@ using PricePred.Application.Common.Exceptions;
 using PricePred.Application.Common.Interfaces;
 using PricePred.Application.Common.Models;
 using PricePred.Application.Dynamics;
+using PricePred.Application.Pricing;
 using PricePred.Domain.Entities;
+using PricePred.Domain.Enums;
 
 namespace PricePred.Application.UnitTests.Dynamics;
 
@@ -17,29 +19,44 @@ public class ImportDynamicsPricesUseCaseTests
 
     private static readonly DateTimeOffset Now = new(2026, 10, 25, 12, 0, 0, TimeSpan.Zero);
     private readonly IProductRepository _products = Substitute.For<IProductRepository>();
-    private readonly IDynamicsClient _dynamics = Substitute.For<IDynamicsClient>();
+    private readonly IErpClient _dynamics = Substitute.For<IErpClient>();
     private readonly IDynamicsSyncRunRepository _runs = Substitute.For<IDynamicsSyncRunRepository>();
+    private readonly IPricePushTrigger _trigger = Substitute.For<IPricePushTrigger>();
     private readonly List<ExternalPriceChange> _applied = new();
-    private readonly DynamicsSyncOptions _options = new() { ImportBatchSize = 2, MaxConsecutiveFailures = 2, PushSettleWindow = TimeSpan.FromHours(2) };
+    private readonly ErpSyncOptions _options = new() { ImportBatchSize = 2, MaxConsecutiveFailures = 2, PushSettleWindow = TimeSpan.FromHours(2) };
 
     public ImportDynamicsPricesUseCaseTests()
     {
         _products.TryApplyExternalPriceAsync(Arg.Do<ExternalPriceChange>(_applied.Add), Arg.Any<CancellationToken>()).Returns(true);
     }
 
-    private ImportDynamicsPricesUseCase Sut(params LinkedProductPrice[] linked)
+    private ImportDynamicsPricesUseCase Sut(params Product[] linked)
     {
-        _products.GetLinkedPricesAsync(Arg.Any<CancellationToken>()).Returns(linked);
-        return new ImportDynamicsPricesUseCase(_products, _dynamics, _runs, new FixedTime(Now), _options);
+        _products.GetLinkedProductsAsync(Arg.Any<CancellationToken>()).Returns(linked);
+        return new ImportDynamicsPricesUseCase(_products, _dynamics, _runs, new PriceGuardrailService(), _trigger, new FixedTime(Now), _options);
     }
 
-    private static LinkedProductPrice Linked(string externalId, decimal price) => new(Guid.NewGuid(), externalId, price);
+    /// <summary>A linked product whose rules allow almost any price: for the tests about the sync itself, not the guardrails.</summary>
+    private static Product Linked(string externalId, decimal price) => new()
+    {
+        Id = Guid.NewGuid(), ExternalId = externalId, Name = externalId, Category = "c", CurrentPrice = price,
+        Cost = 0m, MinMarginThreshold = 0m, MaxPriceChangePercent = 100m, MinPrice = 0.01m, MaxPrice = 1_000_000m, RulesVersion = 3,
+    };
+
+    /// <summary>
+    /// A linked product with real rules: cost 60, minimum margin 15% (floor 70.59), at most 10% per change, corridor 50..150.
+    /// </summary>
+    private static Product Ruled(string externalId, decimal price, decimal maxPrice = 150m) => new()
+    {
+        Id = Guid.NewGuid(), ExternalId = externalId, Name = externalId, Category = "c", CurrentPrice = price,
+        Cost = 60m, MinMarginThreshold = 0.15m, MaxPriceChangePercent = 0.10m, MinPrice = 50m, MaxPrice = maxPrice, RulesVersion = 7,
+    };
 
     private void DynamicsAnswers(params (string Id, decimal Price)[] prices) =>
         _dynamics.GetActivePricesAsync(Arg.Any<IEnumerable<string>>()).Returns(ci =>
         {
             var asked = ci.Arg<IEnumerable<string>>().ToHashSet();
-            return prices.Where(p => asked.Contains(p.Id)).Select(p => new DynamicsPriceDto(p.Id, p.Price)).ToList();
+            return prices.Where(p => asked.Contains(p.Id)).Select(p => new ErpPriceDto(p.Id, p.Price)).ToList();
         });
 
     [Fact]
@@ -65,9 +82,119 @@ public class ImportDynamicsPricesUseCaseTests
         var run = await Sut(product).ExecuteAsync();
 
         var change = Assert.Single(_applied);
-        Assert.Equal((product.ProductId, 10m, 12.5m), (change.ProductId, change.ExpectedCurrentPrice, change.NewPrice));
+        Assert.Equal((product.Id, 10m, 12.5m), (change.ProductId, change.ExpectedCurrentPrice, change.NewPrice));
         Assert.Equal(Now.UtcDateTime.AddHours(-2), change.RecentDeliveryCutoff);
         Assert.Equal(1, run.Updated);
+    }
+
+    [Fact]
+    public async Task AnErpPriceWithinTheRules_IsAppliedAsItWas_FromTheErp_AgainstTheRulesItWasCheckedWith()
+    {
+        DynamicsAnswers(("1", 105m));
+
+        var run = await Sut(Ruled("1", 100m)).ExecuteAsync();
+
+        var change = Assert.Single(_applied);
+        Assert.Equal((105m, AuditSource.Dynamics, (int?)7, (string?)null),
+            (change.NewPrice, change.Source, change.ExpectedRulesVersion, change.CorrectionPushExternalId));
+        Assert.Equal((1, 0), (run.Updated, run.Adjusted));
+        Assert.Null(run.AdjustmentDetails);
+        _trigger.DidNotReceive().RequestDelivery();
+    }
+
+    [Fact]
+    public async Task AnErpPriceAboveTheMaxChange_IsCorrected_RecordedAsTheGuardrails_AndSentBackToTheErp()
+    {
+        DynamicsAnswers(("sku-1", 130m));
+
+        var run = await Sut(Ruled("sku-1", 100m)).ExecuteAsync();
+
+        var change = Assert.Single(_applied);
+        Assert.Equal((100m, 110m), (change.ExpectedCurrentPrice, change.NewPrice));   // +10% at most
+        Assert.Equal((AuditSource.GuardrailSystem, "sku-1", (int?)7), (change.Source, change.CorrectionPushExternalId, change.ExpectedRulesVersion));
+        Assert.Equal((0, 1), (run.Updated, run.Adjusted));
+        Assert.True(run.Succeeded);   // the ERP was read fine: a corrected price is the system working, not a failed sync
+        Assert.Contains("sku-1: ERP 130.00 -> 110.00", run.AdjustmentDetails);
+        Assert.Contains(PriceGuardrailService.MaxChangeReason, run.AdjustmentDetails);
+        _trigger.Received(1).RequestDelivery();
+    }
+
+    [Fact]
+    public async Task AnErpPriceBelowTheMarginFloor_IsRaisedToWhatTheRulesAllow()
+    {
+        DynamicsAnswers(("1", 60m));   // at cost: no margin, and a 40% cut
+
+        var run = await Sut(Ruled("1", 100m)).ExecuteAsync();
+
+        Assert.Equal(90m, Assert.Single(_applied).NewPrice);   // the max change (-10%) binds before the margin floor (70.59)
+        Assert.Contains(PriceGuardrailService.MinMarginReason, run.AdjustmentDetails);
+        Assert.Contains(PriceGuardrailService.MaxChangeReason, run.AdjustmentDetails);
+    }
+
+    [Fact]
+    public async Task WhenTheCorrectionIsTheCurrentPrice_OnlyThePushBackIsQueued()
+    {
+        DynamicsAnswers(("1", 160m));   // the product is already at its ceiling
+
+        var run = await Sut(Ruled("1", 150m)).ExecuteAsync();
+
+        var change = Assert.Single(_applied);
+        Assert.Equal((150m, 150m, "1"), (change.ExpectedCurrentPrice, change.NewPrice, change.CorrectionPushExternalId));
+        Assert.Equal(1, run.Adjusted);
+        _trigger.Received(1).RequestDelivery();
+    }
+
+    [Fact]
+    public async Task ContradictoryRules_LetTheMarginFloorWin_LikeEveryOtherPrice()
+    {
+        DynamicsAnswers(("1", 62m));   // MaxPrice 65 is below the margin floor 70.59: no price satisfies every rule
+
+        var run = await Sut(Ruled("1", 64m, maxPrice: 65m)).ExecuteAsync();
+
+        Assert.Equal(70.59m, Assert.Single(_applied).NewPrice);
+        Assert.Contains(PriceGuardrailService.ConflictReason, run.AdjustmentDetails);
+    }
+
+    [Fact]
+    public async Task ACorrectionTheRepositoryRefuses_IsSkipped_AndNothingIsSent()
+    {
+        _products.TryApplyExternalPriceAsync(Arg.Any<ExternalPriceChange>(), Arg.Any<CancellationToken>()).Returns(false);
+        DynamicsAnswers(("1", 130m));
+
+        var run = await Sut(Ruled("1", 100m)).ExecuteAsync();
+
+        Assert.Equal((0, 1), (run.Adjusted, run.Skipped));
+        Assert.Null(run.AdjustmentDetails);
+        _trigger.DidNotReceive().RequestDelivery();
+    }
+
+    [Fact]
+    public async Task ManyCorrections_AreCountedInFull_ButOnlyAFewAreDescribed()
+    {
+        var products = Enumerable.Range(1, 12).Select(i => Ruled($"p{i}", 100m)).ToArray();
+        _dynamics.GetActivePricesAsync(Arg.Any<IEnumerable<string>>())
+            .Returns(ci => ci.Arg<IEnumerable<string>>().Select(id => new ErpPriceDto(id, 200m)).ToList());
+
+        var run = await Sut(products).ExecuteAsync();
+
+        Assert.Equal(12, run.Adjusted);
+        Assert.EndsWith("and 2 more", run.AdjustmentDetails);
+        _trigger.Received(1).RequestDelivery();   // once for the whole run
+    }
+
+    [Fact]
+    public async Task AProductWithUnusableRules_IsLeftAlone_AndTheOthersAreStillImported()
+    {
+        var broken = Ruled("bad", 100m);
+        broken.MinMarginThreshold = 1.5m;   // the guardrails refuse to work with it
+        var ok = Linked("ok", 10m);
+        DynamicsAnswers(("bad", 101m), ("ok", 12m));
+
+        var run = await Sut(broken, ok).ExecuteAsync();
+
+        Assert.Equal(ok.Id, Assert.Single(_applied).ProductId);
+        Assert.Equal((1, 1), (run.Updated, run.Skipped));
+        Assert.Contains("bad: the product's pricing rules are invalid", run.Error);
     }
 
     [Fact]
@@ -98,7 +225,7 @@ public class ImportDynamicsPricesUseCaseTests
     {
         _dynamics.GetActivePricesAsync(Arg.Any<IEnumerable<string>>()).Returns(new[]
         {
-            new DynamicsPriceDto("1", 11m), new DynamicsPriceDto("1", 99m), new DynamicsPriceDto("stranger", 5m),
+            new ErpPriceDto("1", 11m), new ErpPriceDto("1", 99m), new ErpPriceDto("stranger", 5m),
         });
 
         var run = await Sut(Linked("1", 10m)).ExecuteAsync();
@@ -130,7 +257,7 @@ public class ImportDynamicsPricesUseCaseTests
     [Fact]
     public async Task DynamicsUnreachable_NothingIsThrown_ProductsKeepTheirPrices_AndTheFailureIsRecorded()
     {
-        _dynamics.GetActivePricesAsync(Arg.Any<IEnumerable<string>>()).ThrowsAsync(new DynamicsSyncException("Retail Server timed out.", isTransient: true));
+        _dynamics.GetActivePricesAsync(Arg.Any<IEnumerable<string>>()).ThrowsAsync(new ErpSyncException("Retail Server timed out.", isTransient: true));
 
         var run = await Sut(Linked("1", 1m), Linked("2", 2m), Linked("3", 3m), Linked("4", 4m), Linked("5", 5m), Linked("6", 6m)).ExecuteAsync();
 
@@ -151,7 +278,7 @@ public class ImportDynamicsPricesUseCaseTests
         _dynamics.GetActivePricesAsync(Arg.Any<IEnumerable<string>>()).Returns(ci =>
         {
             if (++calls == 1) throw new HttpRequestException("connection reset");
-            return ci.Arg<IEnumerable<string>>().Select(id => new DynamicsPriceDto(id, 50m)).ToList();
+            return ci.Arg<IEnumerable<string>>().Select(id => new ErpPriceDto(id, 50m)).ToList();
         });
 
         var run = await Sut(Linked("1", 1m), Linked("2", 2m), Linked("3", 3m)).ExecuteAsync();

@@ -207,7 +207,7 @@
 
     private async Task RefreshAfterDecisionAsync()
     {
-        _syncVersion++;   // a decided price may now be on its way to Dynamics 365
+        _syncVersion++;   // a decided price may now be on its way to the ERP
         await LoadAsync();
     }
 
@@ -216,7 +216,7 @@
     {
         _liveNotice = $"Перерахунок завершено: оновлено рекомендацій — {count}. Список оновлено.";
         _version++;
-        _syncVersion++;   // the nightly run imports prices from Dynamics 365 first
+        _syncVersion++;   // the nightly run imports prices from the ERP first
         await LoadAsync();
         StateHasChanged();
     });

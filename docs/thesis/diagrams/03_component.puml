@@ -1,0 +1,69 @@
+@startuml 03_component
+' Діаграма компонентів (шари Clean Architecture). Джерела: src/*, DependencyInjection.cs:42-104,143-191.
+title Компоненти PricePred
+
+package "Web (ASP.NET Core 8)" {
+  [Blazor Server UI\n(Recommendations, ProductHistory, Admin*)] as UI
+  [REST-контролери\n(Recommendations, Products, Dynamics,\nAdminJobs, AdminProducts, AdminUsers, Auth)] as API
+  [SignalR PricingHub\n(RecalculationCompleted)] as Hub
+  [Hangfire Dashboard /hangfire] as HFD
+}
+
+package "Application (залежить лише від Domain)" {
+  [Use cases:\nConfirm/Override Recommendation,\nRecalculateAllPrices,\nImportDynamicsPrices, PushPendingPrices,\nRetryFailedPushes, CollectCompetitorPrices] as UC
+  [PriceOptimizer,\nPriceGuardrailService,\nFeatureVectorBuilder, StockProxy] as Core
+  interface "IErpClient" as IErp
+  interface "IDemandForecastService" as IDemand
+  interface "IPricePushRepository,\nIProductRepository,\nIPriceRecommendationRepository,\nIDynamicsSyncRunRepository" as IRepo
+}
+
+package "Domain" {
+  [Entities, enums\n(Product, PriceRecommendation,\nPricePush, AuditLogEntry, DynamicsSyncRun)] as Dom
+}
+
+package "Infrastructure" {
+  [OdooClient\n(JSON-2 API)] as Odoo
+  [DynamicsRetailClient\n(GetActivePrices; запису цін немає)] as Dyn
+  [MockErpClient] as Mock
+  [OnnxDemandForecastService] as Onnx
+  [EF Core + Npgsql\nрепозиторії] as EF
+  [Hangfire-завдання:\nPriceRecalculationJob,\nDynamicsPriceImportJob,\nDynamicsPushJob,\nCompetitorPriceScraperJob] as Jobs
+  [Джерела цін конкурентів\n(Simulated / Web)] as Comp
+}
+
+database "PostgreSQL 16 + TimescaleDB\n(pricepred)" as PG
+database "PostgreSQL 16\n(pricepred_erp, лише Odoo)" as OPG
+node "Odoo Community 19.0" as OdooSrv
+file "ml/models:\ndemand_forecast_model.onnx,\nmodel_meta.json,\nshap_precomputed.json" as Model
+cloud "Сторінки магазинів-конкурентів" as Shops
+
+UI --> API : HTTP (той самий процес)
+UI ..> Hub : WebSocket
+API --> UC
+Hub <.. Jobs
+UC --> Core
+UC --> IErp
+UC --> IDemand
+UC --> IRepo
+UC --> Dom
+Odoo ..|> IErp
+Dyn ..|> IErp
+Mock ..|> IErp
+Onnx ..|> IDemand
+EF ..|> IRepo
+Jobs --> UC
+HFD ..> Jobs
+EF --> PG
+Jobs --> PG : сховище Hangfire.PostgreSql
+Onnx --> Model
+Odoo --> OdooSrv : HTTP POST /json/2/product.template/{search_read,write}\nAuthorization: Bearer <API key>, X-Odoo-Database
+OdooSrv --> OPG
+Comp --> Shops : HTTP GET (robots.txt, JSON-LD)
+Jobs --> Comp
+
+note bottom of Odoo
+  Режим вибирається Erp:Mode
+  (Mock | Odoo | DynamicsRetail);
+  реєструється в DependencyInjection.cs:162-190
+end note
+@enduml
