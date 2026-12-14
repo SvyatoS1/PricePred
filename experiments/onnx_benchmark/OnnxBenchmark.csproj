@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Section 4 benchmark: real OnnxDemandForecastService + PriceOptimizer on the exported model. Not part of PricePred.sln.
+       Run through experiments/run_section4_v4_benchmarks.py: it writes the input file, builds this project in Release and runs it
+       with two arguments, the input JSON and the output JSON. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <Optimize>true</Optimize>
+    <TieredPGO>true</TieredPGO>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Infrastructure\PricePred.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>

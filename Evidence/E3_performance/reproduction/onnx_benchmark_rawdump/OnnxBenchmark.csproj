@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- EVIDENCE COPY (2026-11-30) of experiments/onnx_benchmark/OnnxBenchmark.csproj. Only the relative ProjectReference path
+       differs. Program.cs differs from the original only where marked "EVIDENCE:" (raw per-call latencies and per-repeat
+       throughput times are written to an optional third argument directory). Measurement code is unchanged. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <Optimize>true</Optimize>
+    <TieredPGO>true</TieredPGO>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\src\Infrastructure\PricePred.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>
