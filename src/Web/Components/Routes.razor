@@ -4,21 +4,21 @@
             <NotAuthorized>
                 @if (context.User.Identity?.IsAuthenticated == true)
                 {
-                    <p class="banner error" role="alert"><span class="banner-icon" aria-hidden="true">✕</span>Недостатньо прав для перегляду цієї сторінки.</p>
+                    <p class="banner error" role="alert"><span class="banner-icon" aria-hidden="true">✕</span>You don't have permission to view this page.</p>
                 }
                 else
                 {
                     <RedirectToLogin />
                 }
             </NotAuthorized>
-            <Authorizing><p class="muted">Перевірка доступу…</p></Authorizing>
+            <Authorizing><p class="muted">Checking access…</p></Authorizing>
         </AuthorizeRouteView>
         <FocusOnNavigate RouteData="routeData" Selector="h1" />
     </Found>
     <NotFound>
         <LayoutView Layout="typeof(MainLayout)">
-            <h1>Сторінку не знайдено</h1>
-            <p><a href="/">Повернутися до рекомендацій</a></p>
+            <h1>Page not found</h1>
+            <p><a href="/">Back to recommendations</a></p>
         </LayoutView>
     </NotFound>
 </Router>

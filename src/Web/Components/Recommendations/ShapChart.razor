@@ -1,17 +1,17 @@
 @using System.Globalization
 
 <figure class="shap" aria-labelledby="@TitleId">
-    <figcaption id="@TitleId" class="shap-title">Які фактори вплинули на прогноз попиту</figcaption>
+    <figcaption id="@TitleId" class="shap-title">What drove the demand forecast</figcaption>
 
     @if (Bars.Count == 0)
     {
-        <p class="muted">Пояснення для цього товару недоступне.</p>
+        <p class="muted">No explanation is available for this product.</p>
     }
     else
     {
         <div class="legend" aria-hidden="true">
-            <span class="legend-item"><span class="swatch pos"></span>підвищує прогноз попиту</span>
-            <span class="legend-item"><span class="swatch neg"></span>знижує прогноз попиту</span>
+            <span class="legend-item"><span class="swatch pos"></span>raises the demand forecast</span>
+            <span class="legend-item"><span class="swatch neg"></span>lowers the demand forecast</span>
         </div>
 
         <svg class="shap-svg" viewBox="0 0 @N(Width) @N(Height)" role="img" aria-label="@ChartSummary">
@@ -50,18 +50,18 @@
             }
             else
             {
-                <span class="muted">Наведіть курсор або виберіть стовпчик, щоб побачити значення.</span>
+                <span class="muted">Hover over or select a bar to see its value.</span>
             }
         </p>
 
         <button type="button" class="btn link" @onclick="() => _showTable = !_showTable" aria-expanded="@(_showTable ? "true" : "false")">
-            @(_showTable ? "Сховати таблицю" : "Показати таблицею")
+            @(_showTable ? "Hide table" : "Show as table")
         </button>
 
         @if (_showTable)
         {
             <table class="data shap-table">
-                <thead><tr><th>Фактор</th><th class="num">Вплив</th><th>Напрям</th></tr></thead>
+                <thead><tr><th>Factor</th><th class="num">Impact</th><th>Direction</th></tr></thead>
                 <tbody>
                     @foreach (var bar in Bars)
                     {
@@ -91,8 +91,8 @@
     private double Height => TopPad + Bars.Count * RowHeight + BottomPad;
 
     private string ChartSummary =>
-        "Стовпчикова діаграма впливу факторів на прогноз попиту: " +
-        string.Join("; ", Bars.Take(3).Select(b => $"{b.Label} {Signed(b.Value)}")) + (Bars.Count > 3 ? " та інші" : "");
+        "Bar chart of the factors' impact on the demand forecast: " +
+        string.Join("; ", Bars.Take(3).Select(b => $"{b.Label} {Signed(b.Value)}")) + (Bars.Count > 3 ? " and others" : "");
 
     protected override void OnParametersSet()
     {
@@ -103,9 +103,9 @@
 
     private static string N(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
 
-    private static string Signed(double value) => value.ToString("+0.00;−0.00;0.00", Uk.Culture);
+    private static string Signed(double value) => value.ToString("+0.00;−0.00;0.00", Ui.Culture);
 
-    private static string Direction(ShapBar bar) => bar.Value >= 0 ? "підвищує прогноз попиту" : "знижує прогноз попиту";
+    private static string Direction(ShapBar bar) => bar.Value >= 0 ? "raises the demand forecast" : "lowers the demand forecast";
 
     private static string Describe(ShapBar bar) => $"{bar.Label}: {Signed(bar.Value)} ({Direction(bar)})";
 

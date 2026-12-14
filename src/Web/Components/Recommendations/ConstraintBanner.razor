@@ -3,9 +3,9 @@
     <div class="banner warn" role="status">
         <span class="banner-icon" aria-hidden="true">⚠</span>
         <div>
-            <strong>Товар у режимі аварійного дефіциту.</strong>
-            Ліміт падіння продажів вимкнено, максимальну зміну подвоєно, а стелю ціни піднято: вища ціна має стримати ажіотажний попит.
-            Перевірте, чи дефіцит досі триває.
+            <strong>The product is in emergency shortage mode.</strong>
+            The sales-drop limit is off, the maximum change is doubled and the price ceiling is raised: a higher price should curb panic buying.
+            Check whether the shortage is still ongoing.
         </div>
     </div>
 }
@@ -14,9 +14,9 @@
     <div class="banner warn" role="status">
         <span class="banner-icon" aria-hidden="true">⚠</span>
         <div>
-            <strong>Правила товару суперечать одне одному.</strong>
-            Мінімальна маржа, максимальна зміна ціни та діапазон цін не можуть виконуватися одночасно, тому застосовано
-            мінімально допустиму за маржею ціну. Перегляньте налаштування товару.
+            <strong>The product's rules contradict each other.</strong>
+            The minimum margin, the maximum price change and the price range cannot all hold at once, so the
+            lowest price the margin allows was applied. Review the product's settings.
         </div>
     </div>
 }
@@ -25,10 +25,10 @@ else if (Info is { IsBinding: true, Bound: { } bound })
     <div class="banner info" role="status">
         <span class="banner-icon" aria-hidden="true">ⓘ</span>
         <div>
-            <strong>@Uk.BindingMessage(bound)</strong>
+            <strong>@Ui.BindingMessage(bound)</strong>
             @if (Info.LowerBound is { } lo && Info.UpperBound is { } hi)
             {
-                <span class="muted"> Допустимий діапазон: від @Uk.Price(lo) до @Uk.Price(hi).</span>
+                <span class="muted"> Allowed range: @Ui.Price(lo) to @Ui.Price(hi).</span>
             }
         </div>
     </div>

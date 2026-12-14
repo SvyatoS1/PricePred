@@ -9,33 +9,33 @@
 @inject IUserAuthenticator Authenticator
 @inject NavigationManager Navigation
 
-<PageTitle>Вхід</PageTitle>
+<PageTitle>Sign in</PageTitle>
 
 <div class="login">
-    <h1>Вхід до системи</h1>
-    <p class="muted">Система підтримки рішень для менеджерів з ціноутворення.</p>
+    <h1>Sign in</h1>
+    <p class="muted">Decision support for pricing managers.</p>
 
     <EditForm Model="Input" FormName="login" OnValidSubmit="SignInAsync" method="post" Enhance="false">
         <DataAnnotationsValidator />
 
-        <label for="email">Електронна пошта</label>
+        <label for="email">Email</label>
         <InputText id="email" type="email" class="input" autocomplete="username" @bind-Value="Input.Email" />
         <ValidationMessage For="() => Input.Email" class="hint error" />
 
-        <label for="password">Пароль</label>
+        <label for="password">Password</label>
         <InputText id="password" type="password" class="input" autocomplete="current-password" @bind-Value="Input.Password" />
         <ValidationMessage For="() => Input.Password" class="hint error" />
 
         @if (_lockedUntil is { } until)
         {
-            <p class="banner error" role="alert"><span class="banner-icon" aria-hidden="true">✕</span>Забагато невдалих спроб входу. Спробуйте знову після @Uk.DateTime(until).</p>
+            <p class="banner error" role="alert"><span class="banner-icon" aria-hidden="true">✕</span>Too many failed sign-in attempts. Try again after @Ui.DateTime(until).</p>
         }
         else if (_failed)
         {
-            <p class="banner error" role="alert"><span class="banner-icon" aria-hidden="true">✕</span>Невірна електронна пошта або пароль.</p>
+            <p class="banner error" role="alert"><span class="banner-icon" aria-hidden="true">✕</span>Incorrect email or password.</p>
         }
 
-        <button type="submit" class="btn primary wide">Увійти</button>
+        <button type="submit" class="btn primary wide">Sign in</button>
     </EditForm>
 </div>
 
@@ -63,11 +63,11 @@
 
     public sealed class LoginInput
     {
-        [Required(ErrorMessage = "Вкажіть електронну пошту.")]
-        [EmailAddress(ErrorMessage = "Некоректна адреса електронної пошти.")]
+        [Required(ErrorMessage = "Enter your email.")]
+        [EmailAddress(ErrorMessage = "Invalid email address.")]
         public string Email { get; set; } = "";
 
-        [Required(ErrorMessage = "Вкажіть пароль.")]
+        [Required(ErrorMessage = "Enter your password.")]
         public string Password { get; set; } = "";
     }
 }

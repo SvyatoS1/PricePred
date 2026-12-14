@@ -65,7 +65,7 @@ def main() -> None:
         page.fill("#email", "manager@pricepred.local")
         page.fill("#password", "wrong")
         page.click("button[type=submit]")
-        expect(page.get_by_text("Невірна електронна пошта або пароль.")).to_be_visible()
+        expect(page.get_by_text("Incorrect email or password.")).to_be_visible()
         check("wrong password shows an error", True)
         page.fill("#password", PASSWORD)
         page.click("button[type=submit]")
@@ -79,7 +79,7 @@ def main() -> None:
         check("queue lists recommendations", rows.count() > 0, f"{rows.count()} rows on page 1; {count_text}")
         check("header shows the user", "manager@pricepred.local" in page.locator("header.topbar").inner_text())
         sync_strip = page.locator("section.sync").inner_text()
-        check("sync strip says when prices were read from Dynamics 365", "Dynamics 365" in sync_strip and "Ціни" in sync_strip, sync_strip.replace("\n", " ")[:120])
+        check("sync strip says when prices were read from the ERP", ("ERP" in sync_strip or "Odoo" in sync_strip) and "Prices" in sync_strip, sync_strip.replace("\n", " ")[:120])
         page.screenshot(path=str(OUT / "02-queue.png"))
 
         def open_first_detail() -> None:
@@ -104,12 +104,12 @@ def main() -> None:
 
         # --- chart hover/focus readout
         page.locator("g.bar-row").first.hover()
-        check("hovering a bar shows the readout", "прогноз попиту" in page.locator("p.readout").inner_text(), page.locator("p.readout").inner_text())
+        check("hovering a bar shows the readout", "demand forecast" in page.locator("p.readout").inner_text(), page.locator("p.readout").inner_text())
         # UI updates travel over the WebSocket, so assertions must wait for the DOM instead of reading it instantly.
-        page.locator("button.link", has_text="Показати таблицею").click()
+        page.locator("button.link", has_text="Show as table").click()
         expect(page.locator("table.shap-table tbody tr").first).to_be_visible()
         check("table view toggles on", page.locator("table.shap-table tbody tr").count() >= 2)
-        page.locator("button.link", has_text="Сховати таблицю").click()
+        page.locator("button.link", has_text="Hide table").click()
         expect(page.locator("table.shap-table")).to_have_count(0)
 
         # --- client-side validation of the manual price
@@ -118,7 +118,7 @@ def main() -> None:
         check("out-of-range price is rejected client-side", True, page.locator("p.hint").first.inner_text())
         check("submit stays disabled", page.locator(".price-editor button[type=submit]").is_disabled())
         page.fill(".price-editor input", "abc")
-        expect(page.locator("p.hint.error")).to_contain_text("числом")
+        expect(page.locator("p.hint.error")).to_contain_text("must be a number")
         check("non-numeric price is rejected", True)
         page.screenshot(path=str(OUT / "04-invalid-price.png"))
 
@@ -126,13 +126,13 @@ def main() -> None:
         pending_before = int(page.locator("p.count").inner_text().split(":")[1])
         page.locator("button.primary").click()
         page.wait_for_selector("p.banner.ok")
-        check("confirm shows a success banner", "підтверджено" in page.locator("p.banner.ok").inner_text().lower(), page.locator("p.banner.ok").inner_text())
+        check("confirm shows a success banner", "confirmed" in page.locator("p.banner.ok").inner_text().lower(), page.locator("p.banner.ok").inner_text())
         page.wait_for_function("(n) => parseInt(document.querySelector('p.count').innerText.split(':')[1]) < n", arg=pending_before)
         check("confirmed product left the queue", True, f"{pending_before} -> {page.locator('p.count').inner_text()}")
         page.screenshot(path=str(OUT / "05-after-confirm.png"))
 
         # --- the audit/history page
-        page.locator("a", has_text="Історія змін цін").first.click()
+        page.locator("a", has_text="Price history").first.click()
         # Wait for the history page itself: the queue page has an <h1> too, so waiting for "h1" would read the old page.
         page.wait_for_url("**/history")
         audit = page.locator("section[aria-labelledby=audit-title] table.data")
@@ -140,7 +140,7 @@ def main() -> None:
         check("history page lists the audit entry", audit.locator("tbody tr").count() >= 1)
         check("history shows who changed it", "manager@pricepred.local" in audit.inner_text())
         transfer = page.locator("section[aria-labelledby=sync-title]").inner_text()
-        check("history shows the price's transfer to Dynamics 365", "Передано" in transfer or "Очікує передачі" in transfer, transfer.replace("\n", " ")[-80:])
+        check("history shows the price's transfer to the ERP", "Delivered" in transfer or "Waiting to be sent" in transfer, transfer.replace("\n", " ")[-80:])
         page.screenshot(path=str(OUT / "06-history.png"))
         page.go_back()  # a client-side navigation inside the same circuit: no new WebSocket, nothing to wait for
         page.wait_for_selector("table.selectable tbody tr")
@@ -149,7 +149,7 @@ def main() -> None:
         marker = page.evaluate("() => { window.__noReload = true; return true; }")
         req = urllib.request.Request(BASE + "/dev/recalculate", method="POST")
         urllib.request.urlopen(req).read()
-        page.wait_for_selector("p.banner.info:has-text('Перерахунок завершено')", timeout=30000)
+        page.wait_for_selector("p.banner.info:has-text('Recalculation finished')", timeout=30000)
         check("live notice appears after a recalculation", True, page.locator("p.banner.info").first.inner_text())
         check("without a page reload", page.evaluate("() => window.__noReload === true"))
 
@@ -162,7 +162,7 @@ def main() -> None:
 
         # --- logout
         page.emulate_media(color_scheme="light")
-        page.get_by_role("button", name="Вийти").click()
+        page.get_by_role("button", name="Sign out").click()
         page.wait_for_url("**/login**")
         page.goto(BASE + "/")
         page.wait_for_url("**/login**")

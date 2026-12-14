@@ -4,11 +4,11 @@
 
 @* The ERP being unreachable is not an error of this page: everything keeps working on the last known prices, and this
    strip says how old those are and what is still on its way there. *@
-<section class="sync" aria-label="Синхронізація з @SystemName">
-    <span class="sync-name">@SystemName@(_view?.IsMock == true ? " (імітація)" : "")</span>
+<section class="sync" aria-label="Sync with @SystemName">
+    <span class="sync-name">@SystemName@(_view?.IsMock == true ? " (simulated)" : "")</span>
     @if (_unavailable)
     {
-        <span>Стан синхронізації зараз недоступний.</span>
+        <span>Sync status is unavailable right now.</span>
     }
     else if (_view?.Status is { } status)
     {
@@ -23,7 +23,7 @@
                     @AdjustedLine(adjustedRun.Adjusted, SystemName)
                     @if (!string.IsNullOrWhiteSpace(adjustedRun.AdjustmentDetails))
                     {
-                        <span class="muted small">Що скориговано: @adjustedRun.AdjustmentDetails</span>
+                        <span class="muted small">Corrected: @adjustedRun.AdjustmentDetails</span>
                     }
                 </span>
             </p>
@@ -34,11 +34,11 @@
             <p class="banner warn" role="status">
                 <span class="banner-icon" aria-hidden="true">⚠</span>
                 <span>
-                    Не вдалося отримати ціни з @SystemName (@Uk.DateTime(status.LastImport!.FinishedAt)).
-                    Система працює з останніми відомими цінами@(status.LastSuccessfulImportAt is { } ok ? $", отриманими {Uk.DateTime(ok)}" : "").
+                    Could not read prices from @SystemName (@Ui.DateTime(status.LastImport!.FinishedAt)).
+                    The system works with the last known prices@(status.LastSuccessfulImportAt is { } ok ? $", read {Ui.DateTime(ok)}" : "").
                     @if (!string.IsNullOrWhiteSpace(status.LastImport.Error))
                     {
-                        <span class="muted small">Причина: @status.LastImport.Error</span>
+                        <span class="muted small">Reason: @status.LastImport.Error</span>
                     }
                 </span>
             </p>
@@ -49,13 +49,13 @@
             <p class="banner error" role="alert">
                 <span class="banner-icon" aria-hidden="true">✕</span>
                 <span>
-                    Не вдалося передати в @SystemName цін: @status.Pushes.Failed. Їх застосовано в цій системі, але не в @SystemName.
+                    Prices that could not be sent to @SystemName: @status.Pushes.Failed. They are applied in this system, but not in @SystemName.
                     @if (!string.IsNullOrWhiteSpace(status.Pushes.LatestError))
                     {
-                        <span class="muted small">Остання помилка: @status.Pushes.LatestError</span>
+                        <span class="muted small">Last error: @status.Pushes.LatestError</span>
                     }
                 </span>
-                <button type="button" class="btn" @onclick="RetryAsync" disabled="@_busy">Повторити передачу</button>
+                <button type="button" class="btn" @onclick="RetryAsync" disabled="@_busy">Retry delivery</button>
             </p>
         }
         else if (status.Pushes.Pending > 0 && !string.IsNullOrWhiteSpace(status.Pushes.LatestError))
@@ -63,8 +63,8 @@
             <p class="banner warn" role="status">
                 <span class="banner-icon" aria-hidden="true">⚠</span>
                 <span>
-                    @SystemName тимчасово не приймає ціни; повторні спроби відбуваються автоматично.
-                    <span class="muted small">Остання помилка: @status.Pushes.LatestError</span>
+                    @SystemName is not accepting prices at the moment; retries happen automatically.
+                    <span class="muted small">Last error: @status.Pushes.LatestError</span>
                 </span>
             </p>
         }
@@ -170,7 +170,7 @@
         try
         {
             var requeued = await Dashboard.RetryFailedPushesAsync(_disposed.Token);
-            _notice = requeued > 0 ? $"Ціни знову поставлено в чергу на передачу: {requeued}." : "Немає цін, які потрібно передати повторно.";
+            _notice = requeued > 0 ? $"Prices queued for delivery again: {requeued}." : "No prices need to be sent again.";
             await LoadAsync();
         }
         catch (Exception) when (!_disposed.IsCancellationRequested)
@@ -186,18 +186,18 @@
 
     internal static string ImportLine(DynamicsSyncStatus status) => status switch
     {
-        { LastSuccessfulImportAt: { } at } => $"Ціни отримано: {Uk.DateTime(at)}",
-        { LastImport: null } => "Ціни ще не отримувалися",
-        _ => "Ціни ще жодного разу не вдалося отримати",
+        { LastSuccessfulImportAt: { } at } => $"Prices read: {Ui.DateTime(at)}",
+        { LastImport: null } => "No prices read yet",
+        _ => "Prices have never been read successfully",
     };
 
     internal static string AdjustedLine(int adjusted, string systemName = DefaultSystemName) =>
-        $"Ціни з {systemName}, що порушували правила товару, скориговано: {adjusted}. Виправлені ціни передаються назад у {systemName}.";
+        $"Prices from {systemName} that broke the product rules and were corrected: {adjusted}. The corrected prices are being sent back to {systemName}.";
 
     internal static string PushLine(PricePushSummary pushes, string systemName = DefaultSystemName) => pushes.Pending switch
     {
-        > 0 => $"Очікують передачі в {systemName}: {pushes.Pending}",
-        _ when pushes.Failed == 0 => "Усі ухвалені ціни передано",
+        > 0 => $"Waiting to be sent to {systemName}: {pushes.Pending}",
+        _ when pushes.Failed == 0 => "All decided prices delivered",
         _ => string.Empty,
     };
 

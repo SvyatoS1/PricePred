@@ -183,7 +183,7 @@ public class AuthorizationTests(DatabaseFixture db)
         Assert.NotEqual(HttpStatusCode.OK, (await client.PostAsync("/_framework/blazor.web.js", null)).StatusCode);
         var error = await client.GetAsync("/Error");
         Assert.Equal(HttpStatusCode.OK, error.StatusCode);
-        Assert.Contains("Сталася помилка", await error.Content.ReadAsStringAsync());
+        Assert.Contains("An error occurred", await error.Content.ReadAsStringAsync());
     }
 
     [RequiresDockerFact]

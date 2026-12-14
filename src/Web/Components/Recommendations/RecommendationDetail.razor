@@ -5,16 +5,16 @@
     {
         <p class="banner error" role="alert">
             <span class="banner-icon" aria-hidden="true">✕</span><span>@_loadError</span>
-            <button type="button" class="btn" @onclick="ReloadAsync">Повторити</button>
+            <button type="button" class="btn" @onclick="ReloadAsync">Retry</button>
         </p>
     }
     else if (_loading && _product is null)
     {
-        <p class="muted">Завантаження…</p>
+        <p class="muted">Loading…</p>
     }
     else if (_product is null)
     {
-        <p class="banner warn" role="alert"><span class="banner-icon" aria-hidden="true">⚠</span>Товар не знайдено.</p>
+        <p class="banner warn" role="alert"><span class="banner-icon" aria-hidden="true">⚠</span>Product not found.</p>
     }
     else
     {
@@ -22,9 +22,9 @@
         <header class="detail-head">
             <div>
                 <h2>@product.Name</h2>
-                <p class="muted">Категорія: @product.Category</p>
+                <p class="muted">Category: @product.Category</p>
             </div>
-            <a class="btn link" href="/products/@product.Id/history">Історія змін цін</a>
+            <a class="btn link" href="/products/@product.Id/history">Price history</a>
         </header>
 
         @if (!string.IsNullOrEmpty(_notice))
@@ -34,32 +34,32 @@
 
         @if (_current is null)
         {
-            <p class="muted">Для цього товару немає рекомендації, що очікує перегляду.</p>
+            <p class="muted">There is no recommendation awaiting review for this product.</p>
         }
         else
         {
             var rec = _current.Recommendation;
             var change = product.CurrentPrice == 0 ? 0 : (rec.RecommendedPrice - product.CurrentPrice) / product.CurrentPrice;
             <dl class="facts">
-                <div><dt>Поточна ціна</dt><dd>@Uk.Price(product.CurrentPrice)</dd></div>
-                <div><dt>Рекомендована ціна</dt><dd class="strong">@Uk.Price(rec.RecommendedPrice) <span class="muted">(@Uk.Percent(change))</span></dd></div>
-                <div><dt>Прогнозований попит</dt><dd>@Uk.Number(rec.PredictedDemand) од./міс.</dd></div>
-                <div><dt>Цінова еластичність</dt><dd>@Uk.Number((double)rec.ElasticityCoefficient, 2)</dd></div>
-                <div><dt>Статус</dt><dd><StatusBadge Status="rec.Status" /></dd></div>
-                <div><dt>Допустимий діапазон</dt><dd>@Uk.Price(_product.Bounds.Lower) – @Uk.Price(_product.Bounds.Upper)</dd></div>
+                <div><dt>Current price</dt><dd>@Ui.Price(product.CurrentPrice)</dd></div>
+                <div><dt>Recommended price</dt><dd class="strong">@Ui.Price(rec.RecommendedPrice) <span class="muted">(@Ui.Percent(change))</span></dd></div>
+                <div><dt>Forecast demand</dt><dd>@Ui.Number(rec.PredictedDemand) units/month</dd></div>
+                <div><dt>Price elasticity</dt><dd>@Ui.Number((double)rec.ElasticityCoefficient, 2)</dd></div>
+                <div><dt>Status</dt><dd><StatusBadge Status="rec.Status" /></dd></div>
+                <div><dt>Allowed range</dt><dd>@Ui.Price(_product.Bounds.Lower) – @Ui.Price(_product.Bounds.Upper)</dd></div>
             </dl>
 
             @if (!string.IsNullOrWhiteSpace(rec.GuardrailReason) && _current.Explanation.Constraint is not { IsFeasible: false })
             {
-                <p class="banner info" role="status"><span class="banner-icon" aria-hidden="true">ⓘ</span>Систему обмежень скоригувала ціну: @rec.GuardrailReason</p>
+                <p class="banner info" role="status"><span class="banner-icon" aria-hidden="true">ⓘ</span>The guardrails adjusted the price: @rec.GuardrailReason</p>
             }
 
             @if (rec.BasePrice is { } basePrice && basePrice != product.CurrentPrice)
             {
                 <p class="banner info" role="status">
                     <span class="banner-icon" aria-hidden="true">ⓘ</span>
-                    <span>Ціну товару змінено після розрахунку рекомендації (була @Uk.Price(basePrice), зараз @Uk.Price(product.CurrentPrice)).
-                        Перед підтвердженням ціну буде перевірено щодо актуальної ціни.</span>
+                    <span>The product's price changed after this recommendation was calculated (was @Ui.Price(basePrice), now @Ui.Price(product.CurrentPrice)).
+                        Before confirming, the price is checked against the current price.</span>
                 </p>
             }
 
@@ -68,7 +68,7 @@
 
             <div class="actions">
                 <button type="button" class="btn primary" @onclick="ConfirmAsync" disabled="@_busy">
-                    Підтвердити ціну @Uk.Price(rec.RecommendedPrice)
+                    Confirm price @Ui.Price(rec.RecommendedPrice)
                 </button>
                 <PriceEditor Lower="_product.Bounds.Lower" Upper="_product.Bounds.Upper" Busy="_busy"
                              Disabled="@(!_product.Bounds.IsFeasible)" ServerError="@_serverError" OnSubmit="OverrideAsync" />
@@ -82,7 +82,7 @@
                 <span>@message.Message</span>
                 @if (message.Kind == ActionKind.Stale)
                 {
-                    <button type="button" class="btn" @onclick="ReloadAsync">Оновити</button>
+                    <button type="button" class="btn" @onclick="ReloadAsync">Refresh</button>
                 }
             </p>
         }
@@ -138,14 +138,14 @@
             var nowShown = _current?.Recommendation.Id;
             if (_shownRecommendationId is { } before && nowShown != before)
                 _notice = nowShown is null
-                    ? "Раніше показану рекомендацію вже опрацьовано або замінено."
-                    : "Після перерахунку з'явилася нова рекомендація для цього товару — показано актуальну.";
+                    ? "The recommendation shown earlier has already been handled or replaced."
+                    : "A recalculation produced a new recommendation for this product; the current one is shown.";
             _shownRecommendationId = nowShown;
         }
         catch (Exception)
         {
             // An unhandled exception here would tear down the whole circuit; show a recoverable message instead.
-            _loadError = "Не вдалося завантажити дані товару. Спробуйте ще раз.";
+            _loadError = "Could not load the product data. Please try again.";
         }
         finally
         {
@@ -163,13 +163,13 @@
     private async Task ConfirmAsync()
     {
         if (_current is null || _busy) return;   // ignore a double-click: the second call would only produce a confusing error
-        await RunAsync(() => Dashboard.ConfirmAsync(ProductId, _current.Recommendation.Id), "Ціну підтверджено та застосовано.");
+        await RunAsync(() => Dashboard.ConfirmAsync(ProductId, _current.Recommendation.Id), "Price confirmed and applied.");
     }
 
     private async Task OverrideAsync(decimal price)
     {
         if (_current is null || _busy) return;
-        await RunAsync(() => Dashboard.OverrideAsync(ProductId, price, _current.Recommendation.Id), "Власну ціну застосовано.");
+        await RunAsync(() => Dashboard.OverrideAsync(ProductId, price, _current.Recommendation.Id), "Custom price applied.");
     }
 
     private async Task RunAsync(Func<Task<ActionResult>> action, string successText)
@@ -182,8 +182,8 @@
             var result = await action();
             if (result.Succeeded)
             {
-                var sync = result.DynamicsPushQueued ? " Її буде передано в ERP." : "";
-                _message = (true, result.Kind, $"{successText} Нова ціна: {Uk.Price(result.NewPrice ?? 0)}.{sync}");
+                var sync = result.DynamicsPushQueued ? " It will be sent to the ERP." : "";
+                _message = (true, result.Kind, $"{successText} New price: {Ui.Price(result.NewPrice ?? 0)}.{sync}");
                 _notice = null;
                 await LoadAsync();            // the recommendation just left the queue; refresh product price and state
                 await OnDecided.InvokeAsync();
@@ -194,12 +194,12 @@
             }
             else
             {
-                _message = (false, result.Kind, result.Message ?? "Не вдалося виконати дію.");
+                _message = (false, result.Kind, result.Message ?? "The action failed.");
             }
         }
         catch (Exception)
         {
-            _message = (false, ActionKind.NotFound, "Не вдалося виконати дію через помилку сервера. Перевірте стан товару та спробуйте ще раз.");
+            _message = (false, ActionKind.NotFound, "The action failed because of a server error. Check the product's state and try again.");
         }
         finally
         {
