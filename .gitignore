@@ -417,3 +417,10 @@ __pycache__/
 ml/models/*.pkl
 
 .venv*/
+
+# Kept locally, not part of the product (removed from the repository 2026-12-14):
+# AI-assistant agent prompts, thesis material, and the thesis experiments with their results.
+.claude/agents/
+docs/thesis/
+Evidence/
+experiments/
