@@ -97,7 +97,7 @@ public partial class DashboardPageTests(DatabaseFixture db) : IAsyncLifetime
         var html = await response.Content.ReadAsStringAsync();
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);   // the form again, no sign-in cookie
-        Assert.Contains("Забагато невдалих спроб входу. Спробуйте знову після", html);
+        Assert.Contains("Too many failed sign-in attempts. Try again after", html);
         Assert.DoesNotContain("pricepred.auth=", string.Join(";", response.Headers.TryGetValues("Set-Cookie", out var c) ? c : Array.Empty<string>()));
     }
 
@@ -133,7 +133,7 @@ public partial class DashboardPageTests(DatabaseFixture db) : IAsyncLifetime
 
     // ---------------------------------------------------------------- login form
     [RequiresDockerFact]
-    public async Task LoginPage_IsAUkrainianFormWithAnAntiforgeryToken()
+    public async Task LoginPage_IsAnEnglishFormWithAnAntiforgeryToken()
     {
         using var client = NewClient();
 
@@ -141,10 +141,10 @@ public partial class DashboardPageTests(DatabaseFixture db) : IAsyncLifetime
         var html = await response.Content.ReadAsStringAsync();
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Contains("lang=\"uk\"", html);
-        Assert.Contains("Вхід до системи", html);
-        Assert.Contains("Електронна пошта", html);
-        Assert.Contains("Пароль", html);
+        Assert.Contains("lang=\"en\"", html);
+        Assert.Contains("<h1>Sign in</h1>", html);
+        Assert.Contains("Email", html);
+        Assert.Contains("Password", html);
         Assert.Contains("__RequestVerificationToken", html);
         Assert.Contains("_handler", html);
         Assert.Contains("autocomplete=\"current-password\"", html);
@@ -159,7 +159,7 @@ public partial class DashboardPageTests(DatabaseFixture db) : IAsyncLifetime
         var html = await response.Content.ReadAsStringAsync();
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Contains("Невірна електронна пошта або пароль.", html);
+        Assert.Contains("Incorrect email or password.", html);
         Assert.Equal(HttpStatusCode.Redirect, (await client.GetAsync("/")).StatusCode); // still anonymous
     }
 
@@ -183,8 +183,8 @@ public partial class DashboardPageTests(DatabaseFixture db) : IAsyncLifetime
 
         var html = await (await LoginAsync(client, "", "")).Content.ReadAsStringAsync();
 
-        Assert.Contains("Вкажіть електронну пошту.", html);
-        Assert.Contains("Вкажіть пароль.", html);
+        Assert.Contains("Enter your email.", html);
+        Assert.Contains("Enter your password.", html);
     }
 
     [RequiresDockerFact]
@@ -232,11 +232,11 @@ public partial class DashboardPageTests(DatabaseFixture db) : IAsyncLifetime
         var html = await response.Content.ReadAsStringAsync();
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Contains("Рекомендації щодо цін", html);
+        Assert.Contains("Price recommendations", html);
         Assert.Contains("Кросівки Test", html);                 // prerendered row, no JavaScript needed for the first paint
-        Assert.Contains("108,00", html);
-        Assert.Contains("верхня межа", html);
-        Assert.Contains("Знайдено:", html);
+        Assert.Contains("108.00", html);
+        Assert.Contains("upper limit", html);
+        Assert.Contains("Found:", html);
         Assert.Contains(Email, html);                           // current user in the header
         Assert.Contains("action=\"/auth/logout\"", html);
         Assert.Contains("blazor.web.js", html);
@@ -276,11 +276,11 @@ public partial class DashboardPageTests(DatabaseFixture db) : IAsyncLifetime
 
         var html = await client.GetStringAsync($"/products/{_shoes.Id}/history");
 
-        Assert.Contains("Історія змін цін: Кросівки Test", html);
-        Assert.Contains("Журнал лише для читання", html);
-        Assert.Contains("Змін цін ще не було.", html);
-        Assert.Contains("Усі рекомендації щодо цього товару", html);
-        Assert.Contains("Очікує перегляду", html);
+        Assert.Contains("Price history: Кросівки Test", html);
+        Assert.Contains("Read-only log", html);
+        Assert.Contains("No price changes yet.", html);
+        Assert.Contains("All recommendations for this product", html);
+        Assert.Contains("Awaiting review", html);
     }
 
     [RequiresDockerFact]
@@ -291,7 +291,7 @@ public partial class DashboardPageTests(DatabaseFixture db) : IAsyncLifetime
 
         var html = await client.GetStringAsync($"/products/{Guid.NewGuid()}/history");
 
-        Assert.Contains("Товар не знайдено", html);
+        Assert.Contains("Product not found", html);
     }
 
     // ---------------------------------------------------------------- logout

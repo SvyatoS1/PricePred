@@ -4,19 +4,19 @@
 @inject IAdminService Admin
 @inject PersistentComponentState ApplicationState
 
-<PageTitle>Товари та правила цін</PageTitle>
+<PageTitle>Products and pricing rules</PageTitle>
 
-<h1>Товари та правила цін</h1>
+<h1>Products and pricing rules</h1>
 
 <form class="filters" @onsubmit="ApplyAsync" @onsubmit:preventDefault>
     <div class="field">
-        <label for="search">Пошук за назвою</label>
+        <label for="search">Search by name</label>
         <input id="search" class="input" type="search" autocomplete="off" @bind="_search" @bind:event="onchange" />
     </div>
     <div class="field">
-        <label for="category">Категорія</label>
+        <label for="category">Category</label>
         <select id="category" class="input" @bind="_category" @bind:after="ApplyAsync">
-            <option value="">Усі категорії</option>
+            <option value="">All categories</option>
             @foreach (var c in _categories)
             {
                 <option value="@c">@c</option>
@@ -24,23 +24,23 @@
         </select>
     </div>
     <div class="field">
-        <label for="activity">Стан</label>
+        <label for="activity">Status</label>
         <select id="activity" class="input" @bind="_activity" @bind:after="ApplyAsync">
-            <option value="@ProductActivityFilter.All">Усі товари</option>
-            <option value="@ProductActivityFilter.Active">Лише активні</option>
-            <option value="@ProductActivityFilter.Inactive">Лише неактивні</option>
+            <option value="@ProductActivityFilter.All">All products</option>
+            <option value="@ProductActivityFilter.Active">Active only</option>
+            <option value="@ProductActivityFilter.Inactive">Inactive only</option>
         </select>
     </div>
-    <button type="submit" class="btn">Застосувати</button>
+    <button type="submit" class="btn">Apply</button>
 </form>
 
 <div class="split">
-    <section class="list" aria-label="Список товарів">
+    <section class="list" aria-label="Product list">
         @if (_loadError is not null)
         {
             <p class="banner error" role="alert"><span class="banner-icon" aria-hidden="true">✕</span>@_loadError</p>
         }
-        <p class="count" aria-live="polite">@(_loading ? "Завантаження…" : $"Знайдено: {_page?.Total ?? 0}")</p>
+        <p class="count" aria-live="polite">@(_loading ? "Loading…" : $"Found: {_page?.Total ?? 0}")</p>
 
         @if (_page is { Items.Count: > 0 })
         {
@@ -48,11 +48,11 @@
                 <table class="data selectable">
                     <thead>
                         <tr>
-                            <th>Товар</th>
-                            <th class="num">Поточна ціна</th>
-                            <th class="num">Діапазон цін</th>
-                            <th class="num">Мін. маржа</th>
-                            <th class="num">Макс. зміна</th>
+                            <th>Product</th>
+                            <th class="num">Current price</th>
+                            <th class="num">Price range</th>
+                            <th class="num">Min. margin</th>
+                            <th class="num">Max. change</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -65,17 +65,17 @@
                                     <div class="muted small">@item.Category</div>
                                     @if (!item.Rules.IsActive)
                                     {
-                                        <span class="badge limit">Неактивний</span>
+                                        <span class="badge limit">Inactive</span>
                                     }
                                     @if (item.Rules.IsEmergencyDeficit)
                                     {
-                                        <span class="badge limit" title="Режим аварійного дефіциту">Дефіцит</span>
+                                        <span class="badge limit" title="Emergency shortage mode">Shortage</span>
                                     }
                                 </td>
-                                <td class="num">@Uk.Price(item.CurrentPrice)</td>
-                                <td class="num">@Uk.Price(item.Rules.MinPrice) – @Uk.Price(item.Rules.MaxPrice)</td>
-                                <td class="num">@Uk.PercentValue(item.Rules.MinMarginThreshold)</td>
-                                <td class="num">@Uk.PercentValue(item.Rules.MaxPriceChangePercent)</td>
+                                <td class="num">@Ui.Price(item.CurrentPrice)</td>
+                                <td class="num">@Ui.Price(item.Rules.MinPrice) – @Ui.Price(item.Rules.MaxPrice)</td>
+                                <td class="num">@Ui.PercentValue(item.Rules.MinMarginThreshold)</td>
+                                <td class="num">@Ui.PercentValue(item.Rules.MaxPriceChangePercent)</td>
                             </tr>
                         }
                     </tbody>
@@ -84,27 +84,27 @@
         }
         else if (!_loading && _loadError is null)
         {
-            <p class="muted">За цими умовами товарів немає.</p>
+            <p class="muted">No products match these filters.</p>
         }
 
         @if (_page is { Total: > 0 })
         {
-            <nav class="pager" aria-label="Сторінки">
-                <button type="button" class="btn" @onclick="() => GoToAsync(_pageNumber - 1)" disabled="@(_pageNumber <= 1)">‹ Назад</button>
-                <span>Сторінка @_page.Page з @Math.Max(_page.TotalPages, 1)</span>
-                <button type="button" class="btn" @onclick="() => GoToAsync(_pageNumber + 1)" disabled="@(_pageNumber >= _page.TotalPages)">Далі ›</button>
+            <nav class="pager" aria-label="Pages">
+                <button type="button" class="btn" @onclick="() => GoToAsync(_pageNumber - 1)" disabled="@(_pageNumber <= 1)">‹ Previous</button>
+                <span>Page @_page.Page of @Math.Max(_page.TotalPages, 1)</span>
+                <button type="button" class="btn" @onclick="() => GoToAsync(_pageNumber + 1)" disabled="@(_pageNumber >= _page.TotalPages)">Next ›</button>
             </nav>
         }
     </section>
 
-    <aside class="side" aria-label="Правила товару">
+    <aside class="side" aria-label="Product rules">
         @if (_selected is { } productId)
         {
             <ProductRulesEditor @key="productId" ProductId="productId" OnSaved="LoadAsync" />
         }
         else
         {
-            <p class="muted">Виберіть товар у списку, щоб змінити його собівартість, межі цін, мінімальну маржу чи максимальну зміну ціни.</p>
+            <p class="muted">Select a product in the list to change its cost, price limits, minimum margin or maximum price change.</p>
         }
     </aside>
 </div>
@@ -167,7 +167,7 @@
         }
         catch (Exception)
         {
-            _loadError = "Не вдалося завантажити товари. Спробуйте оновити сторінку.";
+            _loadError = "Could not load the products. Try reloading the page.";
         }
         finally
         {

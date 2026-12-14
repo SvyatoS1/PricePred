@@ -9,19 +9,19 @@ internal static class AccessDeniedPage
 {
     public const string Html = """
         <!DOCTYPE html>
-        <html lang="uk">
+        <html lang="en">
         <head>
             <meta charset="utf-8" />
             <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-            <title>Недостатньо прав</title>
+            <title>Access denied</title>
             <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
             <link rel="stylesheet" href="/app.css" />
         </head>
         <body>
             <main class="login">
-                <h1>Недостатньо прав</h1>
-                <p>Цей розділ доступний лише адміністраторам.</p>
-                <p><a href="/">Повернутися до рекомендацій</a></p>
+                <h1>Access denied</h1>
+                <p>This section is available to administrators only.</p>
+                <p><a href="/">Back to recommendations</a></p>
             </main>
         </body>
         </html>

@@ -9,9 +9,9 @@ public class ShapChartTests : BunitContext
 {
     private static readonly IReadOnlyList<ShapBar> Bars = new[]
     {
-        new ShapBar("stock_level", "Рівень запасів", -2.5),
-        new ShapBar("seasonality", "Сезонність", 0.7),
-        new ShapBar("price", "Ціна", 0.1),
+        new ShapBar("stock_level", "Stock level", -2.5),
+        new ShapBar("seasonality", "Seasonality", 0.7),
+        new ShapBar("price", "Price", 0.1),
     };
 
     private IRenderedComponent<ShapChart> Chart(IReadOnlyList<ShapBar>? bars = null) =>
@@ -22,17 +22,17 @@ public class ShapChartTests : BunitContext
     {
         var cut = Chart(Array.Empty<ShapBar>());
 
-        Assert.Contains("Пояснення для цього товару недоступне", cut.Markup);
+        Assert.Contains("No explanation is available for this product", cut.Markup);
         Assert.Empty(cut.FindAll("svg"));
     }
 
     [Fact]
-    public void RendersOneRowPerBar_InTheGivenOrder_WithUkrainianLabels()
+    public void RendersOneRowPerBar_InTheGivenOrder_WithReadableLabels()
     {
         var cut = Chart();
 
         var labels = cut.FindAll("g.bar-row text.lbl").Select(t => t.TextContent).ToList();
-        Assert.Equal(new[] { "Рівень запасів", "Сезонність", "Ціна" }, labels);
+        Assert.Equal(new[] { "Stock level", "Seasonality", "Price" }, labels);
     }
 
     [Fact]
@@ -48,7 +48,7 @@ public class ShapChartTests : BunitContext
     {
         var cut = Chart();
 
-        Assert.Equal(new[] { "−2,50", "+0,70", "+0,10" }, cut.FindAll("g.bar-row text.val").Select(t => t.TextContent));
+        Assert.Equal(new[] { "−2.50", "+0.70", "+0.10" }, cut.FindAll("g.bar-row text.val").Select(t => t.TextContent));
     }
 
     [Fact]
@@ -67,7 +67,7 @@ public class ShapChartTests : BunitContext
         var cut = Chart(new[] { new ShapBar("a", "A", 0.0), new ShapBar("b", "B", 1.0) });
 
         Assert.Single(cut.FindAll("path.mark"));
-        Assert.Contains("0,00", cut.Markup);
+        Assert.Contains("0.00", cut.Markup);
     }
 
     [Fact]
@@ -87,15 +87,15 @@ public class ShapChartTests : BunitContext
     public void FocusingARow_ShowsItsValueAndDirectionInTheReadout_AndBlurClearsIt()
     {
         var cut = Chart();
-        Assert.Contains("Наведіть курсор", cut.Find("p.readout").TextContent);
+        Assert.Contains("Hover over", cut.Find("p.readout").TextContent);
 
         cut.FindAll("g.bar-row")[0].Focus();
-        Assert.Contains("Рівень запасів", cut.Find("p.readout").TextContent);
-        Assert.Contains("знижує прогноз попиту", cut.Find("p.readout").TextContent);
+        Assert.Contains("Stock level", cut.Find("p.readout").TextContent);
+        Assert.Contains("lowers the demand forecast", cut.Find("p.readout").TextContent);
         Assert.Contains("active", cut.FindAll("g.bar-row")[0].ClassList);
 
         cut.FindAll("g.bar-row")[0].Blur();
-        Assert.Contains("Наведіть курсор", cut.Find("p.readout").TextContent);
+        Assert.Contains("Hover over", cut.Find("p.readout").TextContent);
     }
 
     [Fact]
@@ -104,10 +104,10 @@ public class ShapChartTests : BunitContext
         var cut = Chart();
 
         cut.FindAll("g.bar-row")[1].MouseEnter();
-        Assert.Contains("підвищує прогноз попиту", cut.Find("p.readout").TextContent);
+        Assert.Contains("raises the demand forecast", cut.Find("p.readout").TextContent);
 
         cut.FindAll("g.bar-row")[1].MouseLeave();
-        Assert.Contains("Наведіть курсор", cut.Find("p.readout").TextContent);
+        Assert.Contains("Hover over", cut.Find("p.readout").TextContent);
     }
 
     [Fact]
@@ -118,7 +118,7 @@ public class ShapChartTests : BunitContext
         Assert.All(cut.FindAll("g.bar-row"), g => Assert.Equal("0", g.GetAttribute("tabindex")));
         var svg = cut.Find("svg");
         Assert.Equal("img", svg.GetAttribute("role"));
-        Assert.Contains("Рівень запасів", svg.GetAttribute("aria-label"));
+        Assert.Contains("Stock level", svg.GetAttribute("aria-label"));
     }
 
     [Fact]
@@ -133,7 +133,7 @@ public class ShapChartTests : BunitContext
 
         var rows = cut.FindAll("table.shap-table tbody tr");
         Assert.Equal(3, rows.Count);
-        Assert.Contains("знижує прогноз попиту", rows[0].TextContent);
+        Assert.Contains("lowers the demand forecast", rows[0].TextContent);
         Assert.Equal("true", cut.Find("button.link").GetAttribute("aria-expanded"));
 
         cut.Find("button.link").Click();
@@ -145,8 +145,8 @@ public class ShapChartTests : BunitContext
     {
         var legend = Chart().Find("div.legend").TextContent;
 
-        Assert.Contains("підвищує прогноз попиту", legend);
-        Assert.Contains("знижує прогноз попиту", legend);
+        Assert.Contains("raises the demand forecast", legend);
+        Assert.Contains("lowers the demand forecast", legend);
     }
 
     [Fact]
@@ -155,9 +155,9 @@ public class ShapChartTests : BunitContext
         var cut = Chart();
         cut.FindAll("g.bar-row")[0].Focus();
 
-        cut.Render(p => p.Add(c => c.Bars, new[] { new ShapBar("price", "Ціна", 1.0) }));
+        cut.Render(p => p.Add(c => c.Bars, new[] { new ShapBar("price", "Price", 1.0) }));
 
-        Assert.Contains("Наведіть курсор", cut.Find("p.readout").TextContent);
+        Assert.Contains("Hover over", cut.Find("p.readout").TextContent);
     }
 
     private static string Invoke(double x0, double y, double h, double len) =>
@@ -182,9 +182,9 @@ public class ConstraintBannerTests : BunitContext
     {
         var cut = Banner(new ConstraintInfo(true, PriceBound.Upper, 90m, 110m, true));
 
-        Assert.Contains("Система обрала б вищу ціну, але ваша політика зміни цін обмежує її.", cut.Markup);
-        Assert.Contains("90,00", cut.Markup);
-        Assert.Contains("110,00", cut.Markup);
+        Assert.Contains("The system would choose a higher price, but your price change policy limits it.", cut.Markup);
+        Assert.Contains("90.00", cut.Markup);
+        Assert.Contains("110.00", cut.Markup);
     }
 
     [Fact]
@@ -192,15 +192,15 @@ public class ConstraintBannerTests : BunitContext
     {
         var cut = Banner(new ConstraintInfo(true, PriceBound.Upper, 80m, 120m, true, EmergencyDeficit: true));
 
-        Assert.Contains("режимі аварійного дефіциту", cut.Markup);
-        Assert.Contains("Система обрала б вищу ціну", cut.Markup);
-        Assert.DoesNotContain("аварійного", Banner(new ConstraintInfo(true, PriceBound.Upper, 90m, 110m, true)).Markup);
+        Assert.Contains("emergency shortage mode", cut.Markup);
+        Assert.Contains("The system would choose a higher price", cut.Markup);
+        Assert.DoesNotContain("shortage", Banner(new ConstraintInfo(true, PriceBound.Upper, 90m, 110m, true)).Markup);
     }
 
     [Fact]
     public void LowerBoundBinding_SaysTheModelWantedLess()
     {
-        Assert.Contains("нижчу ціну", Banner(new ConstraintInfo(true, PriceBound.Lower, 90m, 110m, true)).Markup);
+        Assert.Contains("lower price", Banner(new ConstraintInfo(true, PriceBound.Lower, 90m, 110m, true)).Markup);
     }
 
     [Fact]
@@ -208,7 +208,7 @@ public class ConstraintBannerTests : BunitContext
     {
         var cut = Banner(new ConstraintInfo(true, PriceBound.Lower, 111.77m, 111.77m, false));
 
-        Assert.Contains("суперечать одне одному", cut.Markup);
+        Assert.Contains("contradict each other", cut.Markup);
         Assert.Contains("warn", cut.Find("div.banner").ClassList);
     }
 
@@ -226,11 +226,11 @@ public class ConstraintBannerTests : BunitContext
 public class StatusBadgeTests : BunitContext
 {
     [Theory]
-    [InlineData(RecommendationStatus.PendingReview, "Очікує перегляду", "pending")]
-    [InlineData(RecommendationStatus.SystemAdjusted, "Скориговано системою", "adjusted")]
-    [InlineData(RecommendationStatus.Confirmed, "Підтверджено", "done")]
-    [InlineData(RecommendationStatus.ManuallyAdjusted, "Змінено вручну", "done")]
-    [InlineData(RecommendationStatus.Superseded, "Замінено новою", "muted-badge")]
+    [InlineData(RecommendationStatus.PendingReview, "Awaiting review", "pending")]
+    [InlineData(RecommendationStatus.SystemAdjusted, "Adjusted by the system", "adjusted")]
+    [InlineData(RecommendationStatus.Confirmed, "Confirmed", "done")]
+    [InlineData(RecommendationStatus.ManuallyAdjusted, "Manually adjusted", "done")]
+    [InlineData(RecommendationStatus.Superseded, "Replaced by a newer one", "muted-badge")]
     public void ShowsAnIconAndALabel_NotJustAColor(RecommendationStatus status, string label, string css)
     {
         var cut = Render<StatusBadge>(p => p.Add(c => c.Status, status));
@@ -257,17 +257,17 @@ public class PriceEditorTests : BunitContext
     {
         var cut = Editor();
 
-        Assert.Contains("від 90,00 до 110,00", cut.Find("p.hint").TextContent);
+        Assert.Contains("90.00 to 110.00", cut.Find("p.hint").TextContent);
         Assert.True(cut.Find("button[type=submit]").HasAttribute("disabled"));
         Assert.Equal("false", cut.Find("input").GetAttribute("aria-invalid"));
     }
 
     [Theory]
-    [InlineData("abc", "числом")]
-    [InlineData("89.99", "Дозволений діапазон")]
-    [InlineData("110,01", "Дозволений діапазон")]
-    [InlineData("99.999", "двох знаків")]
-    [InlineData("0", "більшою за нуль")]
+    [InlineData("abc", "must be a number")]
+    [InlineData("89.99", "Allowed range")]
+    [InlineData("110,01", "Allowed range")]
+    [InlineData("99.999", "two decimal places")]
+    [InlineData("0", "greater than zero")]
     public void InvalidInput_ShowsAFriendlyErrorAndKeepsSubmitDisabled(string text, string expected)
     {
         var cut = Editor();
@@ -288,7 +288,7 @@ public class PriceEditorTests : BunitContext
 
         cut.Find("input").Input("");
 
-        Assert.Contains("Введіть ціну", cut.Find("p.hint").TextContent);
+        Assert.Contains("Enter a price", cut.Find("p.hint").TextContent);
     }
 
     [Theory]
@@ -331,9 +331,9 @@ public class PriceEditorTests : BunitContext
     [Fact]
     public void TheServersOwnRejection_IsShownAsAnAlertUnderTheField()
     {
-        var cut = Editor(serverError: "Ціна не відповідає правилам товару.");
+        var cut = Editor(serverError: "The price does not meet the product's rules.");
 
         var alert = cut.Find("p[role=alert]");
-        Assert.Contains("Ціна не відповідає правилам товару.", alert.TextContent);
+        Assert.Contains("The price does not meet the product's rules.", alert.TextContent);
     }
 }

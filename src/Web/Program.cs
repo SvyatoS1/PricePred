@@ -56,7 +56,8 @@ builder.Services.AddRateLimiter(o =>
             : RateLimitPartition.GetNoLimiter("not-a-login"));
 });
 
-// The UI is Ukrainian: let Cyrillic through unescaped (smaller HTML, readable view-source). <, >, & and quotes are still escaped.
+// The UI is English, but product names can be Cyrillic (Ukrainian catalogs): let Cyrillic through unescaped (smaller HTML,
+// readable view-source). <, >, & and quotes are still escaped.
 builder.Services.AddWebEncoders(o => o.TextEncoderSettings = new System.Text.Encodings.Web.TextEncoderSettings(
     System.Text.Unicode.UnicodeRanges.BasicLatin, System.Text.Unicode.UnicodeRanges.Cyrillic));
 builder.Services
@@ -235,7 +236,7 @@ if (builder.Configuration.GetValue("Hangfire:Enabled", true))
     {
         Authorization = Array.Empty<Hangfire.Dashboard.IDashboardAuthorizationFilter>(),
         AppPath = "/",
-        DashboardTitle = "PricePred — фонові завдання",
+        DashboardTitle = "PricePred — background jobs",
     }).RequireAuthorization(AuthPrincipal.AdministratorsPolicy);
 }
 

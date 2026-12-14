@@ -64,7 +64,7 @@ class Session:
         self.page.fill("#password", password)
         before = self.circuits
         self.page.click("button[type=submit]")
-        self.page.wait_for_selector("h1:has-text('Рекомендації')")
+        self.page.wait_for_selector("h1:has-text('Price recommendations')")
         for _ in range(100):
             if self.circuits > before:
                 self.page.wait_for_timeout(300)
@@ -85,20 +85,20 @@ def main() -> None:
 
         admin.sign_in("admin@pricepred.local", PASSWORD)
         nav = page.locator("nav.mainnav").inner_text()
-        check("administrators see the administration sections", "Товари" in nav and "Користувачі" in nav and "Фонові завдання" in nav, nav.replace("\n", " · "))
+        check("administrators see the administration sections", "Products" in nav and "Users" in nav and "Background jobs" in nav, nav.replace("\n", " · "))
         page.screenshot(path=str(OUT / "a1-queue-with-nav.png"))
 
         # --- the catalog
-        page.get_by_role("link", name="Товари", exact=True).click()
-        page.wait_for_selector("h1:has-text('Товари та правила цін')")
+        page.get_by_role("link", name="Products", exact=True).click()
+        page.wait_for_selector("h1:has-text('Products and pricing rules')")
         expect(page.locator("table.selectable tbody tr").first).to_be_visible()
         check("the catalog lists products", page.locator("table.selectable tbody tr").count() > 0, page.locator("p.count").inner_text())
         page.screenshot(path=str(OUT / "a2-catalog.png"))
 
         page.fill("#search", "Product 0")
         page.locator("form.filters button[type=submit]").click()
-        expect(page.locator("p.count")).not_to_have_text("Знайдено: 1916")
-        expect(page.locator("p.count")).to_contain_text("Знайдено")
+        expect(page.locator("p.count")).not_to_have_text("Found: 1916")
+        expect(page.locator("p.count")).to_contain_text("Found")
         check("search narrows the catalog", True, page.locator("p.count").inner_text())
 
         # --- the rule editor
@@ -111,30 +111,30 @@ def main() -> None:
         corridor = page.locator(".preview").inner_text()
         page.screenshot(path=str(OUT / "a3-rules-editor.png"))
 
-        change = rules_field(page, "Максимальна зміна")
+        change = rules_field(page, "Maximum change")
         change.fill("5" if change.input_value() != "5" else "10")   # either way the corridor moves, so the script can run repeatedly
         expect(page.locator(".preview")).not_to_have_text(corridor)
         check("the allowed corridor follows the typing", True, page.locator(".preview").inner_text())
 
-        cost = rules_field(page, "Собівартість")
+        cost = rules_field(page, "Cost")
         original_cost = cost.input_value()
         cost.fill("abc")
-        expect(page.locator(".field .hint.error")).to_contain_text("число")
+        expect(page.locator(".field .hint.error")).to_contain_text("number")
         check("a typo is flagged on its field and blocks saving", page.locator("form.rules-form button.primary").is_disabled())
         page.screenshot(path=str(OUT / "a4-rules-invalid.png"))
 
         cost.fill("99999")
-        expect(page.locator(".rules-form .banner.warn")).to_contain_text("суперечать")
+        expect(page.locator(".rules-form .banner.warn")).to_contain_text("contradict")
         check("contradictory rules are explained and need a tick", page.locator("form.rules-form button.primary").is_disabled())
         page.screenshot(path=str(OUT / "a5-rules-contradiction.png"))
         cost.fill(original_cost)
 
         page.locator("form.rules-form button.primary").click()
-        expect(page.locator("section.detail .banner.ok")).to_contain_text("Правила збережено")
+        expect(page.locator("section.detail .banner.ok")).to_contain_text("Rules saved")
         check("saving reports success", True)
         page.screenshot(path=str(OUT / "a6-rules-saved.png"))
         page.locator("section.detail .banner.ok button").click()
-        expect(page.locator("section.detail .banner.ok")).to_contain_text("Перерахунок запущено")
+        expect(page.locator("section.detail .banner.ok")).to_contain_text("Recalculation started")
         check("a recalculation can be started from there", True)
 
         # --- the rule change is in the product's history, attributed
@@ -143,12 +143,12 @@ def main() -> None:
         rules = page.locator("section[aria-labelledby=rules-title]")
         expect(rules.locator("tbody tr").first).to_be_visible()
         text = rules.inner_text()
-        check("the history shows who changed which rule", "admin@pricepred.local" in text and "Максимальна зміна ціни" in text, text.replace("\n", " ")[-90:])
+        check("the history shows who changed which rule", "admin@pricepred.local" in text and "Maximum price change" in text, text.replace("\n", " ")[-90:])
         page.screenshot(path=str(OUT / "a7-history-rules.png"), full_page=True)
 
         # --- users
-        page.get_by_role("link", name="Користувачі", exact=True).click()
-        page.wait_for_selector("h1:has-text('Користувачі')")
+        page.get_by_role("link", name="Users", exact=True).click()
+        page.wait_for_selector("h1:has-text('Users')")
         expect(page.locator("tbody tr").first).to_be_visible()
         own = page.locator("tbody tr", has_text="admin@pricepred.local")
         check("your own row cannot lock you out", own.locator("select").is_disabled() and own.locator("button").count() == 0)
@@ -169,30 +169,30 @@ def main() -> None:
         other = person.page
         person.sign_in(email, temporary)
         nav = other.locator("nav.mainnav").inner_text()
-        check("a manager sees no administration sections", "Товари" not in nav and "Користувачі" not in nav, nav.replace("\n", " · "))
+        check("a manager sees no administration sections", "Products" not in nav and "Users" not in nav, nav.replace("\n", " · "))
         response = other.goto(BASE + "/admin/users")
         check("a manager is refused the admin pages", response is not None and response.status == 403, str(response.status if response else None))
         person.open("/")
 
-        other.get_by_role("link", name="Змінити пароль").click()
-        other.wait_for_selector("h1:has-text('Зміна пароля')")
+        other.get_by_role("link", name="Change password").click()
+        other.wait_for_selector("h1:has-text('Change password')")
         other.screenshot(path=str(OUT / "a10-change-password.png"))
         other.fill("#current", "wrong")
         other.fill("#new", "a-brand-new-password")
         other.fill("#repeat", "a-brand-new-password")
-        other.get_by_role("button", name="Змінити пароль").click()
-        expect(other.locator(".banner.error")).to_contain_text("Поточний пароль неправильний")
+        other.get_by_role("button", name="Change password").click()
+        expect(other.locator(".banner.error")).to_contain_text("The current password is incorrect")
         check("a wrong current password is refused", True)
         other.fill("#current", temporary)
         other.fill("#new", "a-brand-new-password")
         other.fill("#repeat", "a-brand-new-password")
-        other.get_by_role("button", name="Змінити пароль").click()
-        expect(other.locator(".banner.ok")).to_contain_text("Пароль змінено")
+        other.get_by_role("button", name="Change password").click()
+        expect(other.locator(".banner.ok")).to_contain_text("Password changed")
         check("changing the password works and keeps the session", "/account/password" in other.url)
 
         before = person.circuits
-        other.get_by_role("link", name="Рекомендації", exact=True).click()
-        other.wait_for_selector("h1:has-text('Рекомендації')")
+        other.get_by_role("link", name="Recommendations", exact=True).click()
+        other.wait_for_selector("h1:has-text('Price recommendations')")
         for _ in range(100):
             if person.circuits > before:
                 break
@@ -201,11 +201,11 @@ def main() -> None:
 
         # --- the administrator deactivates them: their session ends
         admin_row = page.locator("tbody tr", has_text=email)
-        admin_row.get_by_role("button", name="Деактивувати").click()
-        expect(admin_row).to_contain_text("сесії користувача завершаться")
+        admin_row.get_by_role("button", name="Deactivate").click()
+        expect(admin_row).to_contain_text("the user's sessions end")
         page.screenshot(path=str(OUT / "a11-user-deactivate-confirm.png"))
-        admin_row.get_by_role("button", name="Підтвердити").click()
-        expect(admin_row).to_contain_text("Деактивований")
+        admin_row.get_by_role("button", name="Confirm").click()
+        expect(admin_row).to_contain_text("Deactivated")
         check("deactivating asks first, then applies", True)
         other.goto(BASE + "/")
         other.wait_for_url("**/login**")
@@ -213,11 +213,11 @@ def main() -> None:
         other.fill("#email", email)
         other.fill("#password", "a-brand-new-password")
         other.click("button[type=submit]")
-        expect(other.get_by_text("Невірна електронна пошта або пароль.")).to_be_visible()
+        expect(other.get_by_text("Incorrect email or password.")).to_be_visible()
         check("a deactivated user cannot sign in", True)
 
         # --- the background jobs dashboard
-        page.get_by_role("link", name="Фонові завдання").click()
+        page.get_by_role("link", name="Background jobs").click()
         page.wait_for_url("**/hangfire**")
         check("the jobs dashboard opens for administrators", "PricePred" in page.title() or page.locator("body").inner_text() != "", page.url)
 

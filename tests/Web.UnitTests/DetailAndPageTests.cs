@@ -70,11 +70,11 @@ public class RecommendationDetailTests : BunitContext
 
         Assert.Equal("Кросівки", cut.Find("h2").TextContent);
         var text = cut.Find("dl.facts").TextContent;
-        Assert.Contains("100,00", text);          // current
-        Assert.Contains("108,00", text);          // recommended
-        Assert.Contains("+8,0%", text);           // change
-        Assert.Contains("Очікує перегляду", text);
-        Assert.Contains("90,00 – 110,00", text);  // allowed range
+        Assert.Contains("100.00", text);          // current
+        Assert.Contains("108.00", text);          // recommended
+        Assert.Contains("+8.0%", text);           // change
+        Assert.Contains("Awaiting review", text);
+        Assert.Contains("90.00 – 110.00", text);  // allowed range
     }
 
     [Fact]
@@ -82,7 +82,7 @@ public class RecommendationDetailTests : BunitContext
     {
         var cut = Detail();
 
-        Assert.Contains("але ваша політика зміни цін обмежує її", cut.Markup);
+        Assert.Contains("but your price change policy limits it", cut.Markup);
         Assert.Equal(2, cut.FindAll("g.bar-row").Count);
     }
 
@@ -91,7 +91,7 @@ public class RecommendationDetailTests : BunitContext
     {
         _rec = Fixtures.Recommendation(_product.Id, binding: false);
 
-        Assert.DoesNotContain("політика зміни цін", Detail().Markup);
+        Assert.DoesNotContain("price change policy", Detail().Markup);
     }
 
     [Fact]
@@ -101,9 +101,9 @@ public class RecommendationDetailTests : BunitContext
 
         var notice = Detail().Find("p.banner.info").TextContent;
 
-        Assert.Contains("Ціну товару змінено після розрахунку", notice);
-        Assert.Contains("92,00", notice);
-        Assert.Contains("100,00", notice);
+        Assert.Contains("price changed after this recommendation was calculated", notice);
+        Assert.Contains("92.00", notice);
+        Assert.Contains("100.00", notice);
     }
 
     [Theory]
@@ -113,7 +113,7 @@ public class RecommendationDetailTests : BunitContext
     {
         _rec = Fixtures.Recommendation(_product.Id, basePrice: (decimal?)basePrice);
 
-        Assert.DoesNotContain("Ціну товару змінено після розрахунку", Detail().Markup);
+        Assert.DoesNotContain("price changed after this recommendation was calculated", Detail().Markup);
     }
 
     [Fact]
@@ -123,7 +123,7 @@ public class RecommendationDetailTests : BunitContext
 
         var markup = Detail().Markup;
 
-        Assert.Contains("Скориговано системою", markup);
+        Assert.Contains("Adjusted by the system", markup);
         Assert.Contains("Minimum margin violated", markup);
     }
 
@@ -138,10 +138,10 @@ public class RecommendationDetailTests : BunitContext
 
         cut.Find("button.primary").Click();
 
-        cut.WaitForAssertion(() => Assert.Contains("Ціну підтверджено та застосовано", cut.Markup));
-        Assert.Contains("108,00", cut.Find("div.banner.ok, p.banner.ok").TextContent);
+        cut.WaitForAssertion(() => Assert.Contains("Price confirmed and applied", cut.Markup));
+        Assert.Contains("108.00", cut.Find("div.banner.ok, p.banner.ok").TextContent);
         Assert.Equal(1, _decided);
-        Assert.Contains("немає рекомендації, що очікує перегляду", cut.Markup);
+        Assert.Contains("no recommendation awaiting review", cut.Markup);
     }
 
     [Fact]
@@ -149,32 +149,32 @@ public class RecommendationDetailTests : BunitContext
     {
         var shown = _rec.Recommendation.Id;
         _dashboard.ConfirmAsync(_product.Id, shown, Arg.Any<CancellationToken>())
-            .Returns(new ActionResult(ActionKind.Stale, "Рекомендацію замінено новим перерахунком. Оновіть сторінку та повторіть дію."));
+            .Returns(new ActionResult(ActionKind.Stale, "The recommendation was replaced by a new recalculation. Reload the page and try again."));
         var cut = Detail();
 
         cut.Find("button.primary").Click();
-        cut.WaitForAssertion(() => Assert.Contains("замінено новим перерахунком", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("replaced by a new recalculation", cut.Markup));
         Assert.Equal(0, _decided);
 
         var newer = Fixtures.Recommendation(_product.Id, price: 110m);
         _rec = newer;
         cut.Find("p.banner.error button").Click();
 
-        cut.WaitForAssertion(() => Assert.Contains("110,00", cut.Find("dl.facts").TextContent));
-        Assert.DoesNotContain("замінено новим перерахунком", cut.Find("section.detail").TextContent.Replace("з'явилася нова рекомендація", ""));
+        cut.WaitForAssertion(() => Assert.Contains("110.00", cut.Find("dl.facts").TextContent));
+        Assert.DoesNotContain("replaced by a new recalculation", cut.Find("section.detail").TextContent.Replace("produced a new recommendation", ""));
     }
 
     [Fact]
     public void OverrideRejectedByTheServer_ShowsTheReasonUnderTheField_NotAsASuccess()
     {
         _dashboard.OverrideAsync(_product.Id, 105m, _rec.Recommendation.Id, Arg.Any<CancellationToken>())
-            .Returns(new ActionResult(ActionKind.Invalid, "Ціна не відповідає правилам товару. Дозволений діапазон: від 95,00 до 100,00.", LowerBound: 95m, UpperBound: 100m));
+            .Returns(new ActionResult(ActionKind.Invalid, "The price does not meet the product's rules. Allowed range: 95.00 to 100.00.", LowerBound: 95m, UpperBound: 100m));
         var cut = Detail();
 
         cut.Find("input").Input("105");
         cut.Find("form").Submit();
 
-        cut.WaitForAssertion(() => Assert.Contains("Дозволений діапазон: від 95,00 до 100,00", cut.Find("p[role=alert]").TextContent));
+        cut.WaitForAssertion(() => Assert.Contains("Allowed range: 95.00 to 100.00", cut.Find("p[role=alert]").TextContent));
         Assert.Empty(cut.FindAll("p.banner.ok"));
         Assert.Equal(0, _decided);
     }
@@ -189,7 +189,7 @@ public class RecommendationDetailTests : BunitContext
         cut.Find("input").Input("99,5");
         cut.Find("form").Submit();
 
-        cut.WaitForAssertion(() => Assert.Contains("Власну ціну застосовано", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Custom price applied", cut.Markup));
         Assert.Equal(1, _decided);
     }
 
@@ -211,7 +211,7 @@ public class RecommendationDetailTests : BunitContext
 
         var cut = Detail();
 
-        Assert.Contains("немає рекомендації, що очікує перегляду", cut.Markup);
+        Assert.Contains("no recommendation awaiting review", cut.Markup);
         Assert.Empty(cut.FindAll("button.primary"));
         Assert.Empty(cut.FindAll("input"));
     }
@@ -222,7 +222,7 @@ public class RecommendationDetailTests : BunitContext
         var missing = Guid.NewGuid();
         _dashboard.GetProductAsync(missing, Arg.Any<CancellationToken>()).Returns((ProductView?)null);
 
-        Assert.Contains("Товар не знайдено", Detail(productId: missing).Markup);
+        Assert.Contains("Product not found", Detail(productId: missing).Markup);
     }
 
     [Fact]
@@ -242,8 +242,8 @@ public class RecommendationDetailTests : BunitContext
         _rec = Fixtures.Recommendation(_product.Id, price: 104m);
         cut.Render(p => p.Add(c => c.ProductId, _product.Id).Add(c => c.Version, 1));
 
-        cut.WaitForAssertion(() => Assert.Contains("з'явилася нова рекомендація", cut.Markup));
-        Assert.Contains("104,00", cut.Find("dl.facts").TextContent);
+        cut.WaitForAssertion(() => Assert.Contains("produced a new recommendation", cut.Markup));
+        Assert.Contains("104.00", cut.Find("dl.facts").TextContent);
         Assert.NotEqual(firstId, _rec.Recommendation.Id);
     }
 
@@ -256,7 +256,7 @@ public class RecommendationDetailTests : BunitContext
 
         var cut = Detail();
 
-        Assert.Contains("Не вдалося завантажити дані товару", cut.Find("p[role=alert]").TextContent);
+        Assert.Contains("Could not load the product data", cut.Find("p[role=alert]").TextContent);
         fail = false;
         cut.Find("p[role=alert] button").Click();
 
@@ -273,7 +273,7 @@ public class RecommendationDetailTests : BunitContext
 
         cut.Find("button.primary").Click();
 
-        cut.WaitForAssertion(() => Assert.Contains("помилку сервера", cut.Find("p.banner.error").TextContent));
+        cut.WaitForAssertion(() => Assert.Contains("server error", cut.Find("p.banner.error").TextContent));
         Assert.False(cut.Find("button.primary").HasAttribute("disabled"));   // usable again
         Assert.Equal(0, _decided);
     }
@@ -329,13 +329,13 @@ public class RecommendationsPageTests : BunitContext
         var rows = cut.FindAll("table.selectable tbody tr");
         Assert.Equal(2, rows.Count);
         Assert.Contains("Кросівки", rows[0].TextContent);
-        Assert.Contains("100,00", rows[0].TextContent);
-        Assert.Contains("108,00", rows[0].TextContent);
-        Assert.Contains("+8,0%", rows[0].TextContent);
-        Assert.Contains("верхня межа", rows[0].TextContent);
-        Assert.DoesNotContain("межа", rows[1].TextContent);
-        Assert.Contains("Скориговано системою", rows[1].TextContent);
-        Assert.Contains("Знайдено: 2", cut.Find("p.count").TextContent);
+        Assert.Contains("100.00", rows[0].TextContent);
+        Assert.Contains("108.00", rows[0].TextContent);
+        Assert.Contains("+8.0%", rows[0].TextContent);
+        Assert.Contains("upper limit", rows[0].TextContent);
+        Assert.DoesNotContain("limit", rows[1].TextContent);
+        Assert.Contains("Adjusted by the system", rows[1].TextContent);
+        Assert.Contains("Found: 2", cut.Find("p.count").TextContent);
     }
 
     [Fact]
@@ -358,7 +358,7 @@ public class RecommendationsPageTests : BunitContext
     {
         var cut = Render<Recommendations>();
 
-        Assert.Contains("Виберіть товар у списку", cut.Find("aside.side").TextContent);
+        Assert.Contains("Select a product in the list", cut.Find("aside.side").TextContent);
         Assert.Empty(cut.FindAll("section.detail"));
     }
 
@@ -423,7 +423,7 @@ public class RecommendationsPageTests : BunitContext
 
         cut.FindAll("nav.pager button")[1].Click();
         _dashboard.Received().GetPendingAsync(Arg.Is<PendingQuery>(q => q.Page == 2), Arg.Any<CancellationToken>());
-        Assert.Contains("Сторінка 2 з 3", cut.Find("nav.pager").TextContent);
+        Assert.Contains("Page 2 of 3", cut.Find("nav.pager").TextContent);
 
         cut.FindAll("nav.pager button")[0].Click();
         _dashboard.Received().GetPendingAsync(Arg.Is<PendingQuery>(q => q.Page == 1), Arg.Any<CancellationToken>());
@@ -434,7 +434,7 @@ public class RecommendationsPageTests : BunitContext
     {
         _dashboard.GetPendingAsync(Arg.Any<PendingQuery>(), Arg.Any<CancellationToken>()).Returns(Fixtures.Page());
 
-        Assert.Contains("Немає рекомендацій, що очікують перегляду", Render<Recommendations>().Markup);
+        Assert.Contains("No recommendations awaiting review", Render<Recommendations>().Markup);
     }
 
     [Fact]
@@ -463,15 +463,15 @@ public class RecommendationsPageTests : BunitContext
         var cut = Render<Recommendations>();
         cut.FindAll("nav.pager button")[1].Click();                       // page 2
         cut.FindAll("nav.pager button")[1].Click();                       // page 3
-        Assert.Contains("Сторінка 3 з 3", cut.Find("nav.pager").TextContent);
+        Assert.Contains("Page 3 of 3", cut.Find("nav.pager").TextContent);
         _dashboard.ClearReceivedCalls();
 
         shrunk = true;
         await _events.RaiseAsync(1);                                      // a reload that stays on the current page (recalculation / decision)
 
-        cut.WaitForAssertion(() => Assert.Contains("Сторінка 2 з 2", cut.Find("nav.pager").TextContent));
+        cut.WaitForAssertion(() => Assert.Contains("Page 2 of 2", cut.Find("nav.pager").TextContent));
         Assert.Single(cut.FindAll("table.selectable tbody tr"));          // real rows, not the empty-state message
-        Assert.DoesNotContain("Немає рекомендацій", cut.Markup);
+        Assert.DoesNotContain("No recommendations", cut.Markup);
     }
 
     [Fact]
@@ -482,7 +482,7 @@ public class RecommendationsPageTests : BunitContext
 
         var cut = Render<Recommendations>();
 
-        Assert.Contains("Немає рекомендацій", cut.Markup);
+        Assert.Contains("No recommendations", cut.Markup);
         Assert.NotEmpty(cut.FindAll("nav.pager"));
     }
 
@@ -493,7 +493,7 @@ public class RecommendationsPageTests : BunitContext
 
         var cut = Render<Recommendations>();
 
-        Assert.Contains("Не вдалося завантажити рекомендації", cut.Find("[role=alert]").TextContent);
+        Assert.Contains("Could not load the recommendations", cut.Find("[role=alert]").TextContent);
     }
 
     [Fact]
@@ -508,7 +508,7 @@ public class RecommendationsPageTests : BunitContext
         cut.WaitForAssertion(() =>
         {
             Assert.Contains("Новий товар", cut.Find("table.selectable").TextContent);
-            Assert.Contains("оновлено рекомендацій — 42", cut.Markup);
+            Assert.Contains("42 recommendations updated", cut.Markup);
         });
     }
 
@@ -569,15 +569,15 @@ public class ProductHistoryPageTests : BunitContext
     {
         var cut = Page();
 
-        Assert.Contains("Журнал лише для читання", cut.Markup);
+        Assert.Contains("Read-only log", cut.Markup);
         var rows = cut.FindAll("section[aria-labelledby=audit-title] tbody tr");
         Assert.Equal(2, rows.Count);
-        Assert.Contains("108,00", rows[0].TextContent);
-        Assert.Contains("Менеджер", rows[0].TextContent);
+        Assert.Contains("108.00", rows[0].TextContent);
+        Assert.Contains("Manager", rows[0].TextContent);
         Assert.Contains("manager@pricepred.local", rows[0].TextContent);
         Assert.Contains("rf-v2-x", rows[0].TextContent);
-        Assert.Contains("Модель", rows[1].TextContent);
-        Assert.Contains("+2,9%", rows[0].TextContent);   // 105 -> 108
+        Assert.Contains("Model", rows[1].TextContent);
+        Assert.Contains("+2.9%", rows[0].TextContent);   // 105 -> 108
     }
 
     [Fact]
@@ -587,13 +587,13 @@ public class ProductHistoryPageTests : BunitContext
         var rows = cut.FindAll("section[aria-labelledby=recs-title] tbody tr");
 
         Assert.Equal(2, rows.Count);
-        Assert.Contains("Базова ціна", cut.Find("section[aria-labelledby=recs-title] thead").TextContent);
-        Assert.Contains("100,00", rows[0].TextContent);   // base price of the first recommendation
+        Assert.Contains("Base price", cut.Find("section[aria-labelledby=recs-title] thead").TextContent);
+        Assert.Contains("100.00", rows[0].TextContent);   // base price of the first recommendation
         Assert.Contains("—", rows[1].TextContent);        // the second one predates BasePrice
-        Assert.Contains("Підтверджено", rows[0].TextContent);
-        Assert.Contains("108,00", rows[0].TextContent);
-        Assert.Contains("Замінено новою", rows[1].TextContent);
-        Assert.Contains("верхня межа", rows[1].TextContent);
+        Assert.Contains("Confirmed", rows[0].TextContent);
+        Assert.Contains("108.00", rows[0].TextContent);
+        Assert.Contains("Replaced by a newer one", rows[1].TextContent);
+        Assert.Contains("upper limit", rows[1].TextContent);
     }
 
     [Fact]
@@ -613,8 +613,8 @@ public class ProductHistoryPageTests : BunitContext
 
         var markup = Page().Markup;
 
-        Assert.Contains("Змін цін ще не було.", markup);
-        Assert.Contains("Рекомендацій ще не було.", markup);
+        Assert.Contains("No price changes yet.", markup);
+        Assert.Contains("No recommendations yet.", markup);
     }
 
     [Fact]
@@ -623,7 +623,7 @@ public class ProductHistoryPageTests : BunitContext
         var missing = Guid.NewGuid();
         _dashboard.GetProductAsync(missing, Arg.Any<CancellationToken>()).Returns((ProductView?)null);
 
-        Assert.Contains("Товар не знайдено", Page(missing).Markup);
+        Assert.Contains("Product not found", Page(missing).Markup);
     }
 
     [Fact]
@@ -631,7 +631,7 @@ public class ProductHistoryPageTests : BunitContext
     {
         _dashboard.GetAuditAsync(_product.Id, Arg.Any<CancellationToken>()).Returns<IReadOnlyList<AuditLogItem>>(_ => throw new InvalidOperationException("db"));
 
-        Assert.Contains("Не вдалося завантажити історію", Page().Find("[role=alert]").TextContent);
+        Assert.Contains("Could not load the history", Page().Find("[role=alert]").TextContent);
     }
 
     [Fact]

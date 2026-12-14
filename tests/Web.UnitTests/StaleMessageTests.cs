@@ -6,7 +6,7 @@ namespace PricePred.Web.UnitTests;
 public class StaleMessageTests
 {
     [Fact]
-    public void EachConflictReason_MapsToItsOwnUkrainianExplanation()
+    public void EachConflictReason_MapsToItsOwnExplanation()
     {
         var superseded = DashboardService.StaleMessage(ConfirmRecommendationUseCase.SupersededReason);
         var guardrails = DashboardService.StaleMessage(ConfirmRecommendationUseCase.GuardrailsReason);
@@ -14,16 +14,16 @@ public class StaleMessageTests
         var rulesConflict = DashboardService.StaleMessage(ConfirmRecommendationUseCase.RulesConflictReason);
 
         Assert.Equal(4, new[] { superseded, guardrails, priceMoved, rulesConflict }.Distinct().Count());
-        Assert.Contains("замінено новим перерахунком", superseded);
-        Assert.Contains("дані товару змінилися", guardrails);
-        Assert.Contains("Ціну товару змінено після розрахунку", priceMoved);
-        Assert.Contains("суперечать одне одному", rulesConflict);
+        Assert.Contains("replaced by a new recalculation", superseded);
+        Assert.Contains("the product data changed", guardrails);
+        Assert.Contains("price changed after the recommendation was calculated", priceMoved);
+        Assert.Contains("contradict each other", rulesConflict);
     }
 
     [Fact]
     public void AnUnknownReason_FallsBackToTheRefreshAdvice()
     {
-        Assert.Contains("Оновіть сторінку", DashboardService.StaleMessage(null));
-        Assert.Contains("Оновіть сторінку", DashboardService.StaleMessage("something new"));
+        Assert.Contains("Reload the page", DashboardService.StaleMessage(null));
+        Assert.Contains("Reload the page", DashboardService.StaleMessage("something new"));
     }
 }

@@ -4,26 +4,26 @@
 @inject IAdminService Admin
 @inject PersistentComponentState ApplicationState
 
-<PageTitle>Користувачі</PageTitle>
+<PageTitle>Users</PageTitle>
 
-<h1>Користувачі</h1>
+<h1>Users</h1>
 
-<form class="filters" @onsubmit="CreateAsync" @onsubmit:preventDefault aria-label="Новий користувач">
+<form class="filters" @onsubmit="CreateAsync" @onsubmit:preventDefault aria-label="New user">
     <div class="field">
-        <label for="new-email">Електронна пошта нового користувача</label>
+        <label for="new-email">New user's email</label>
         <input id="new-email" class="input" type="email" autocomplete="off" @bind="_newEmail" @bind:event="oninput" disabled="@_busy"
                aria-invalid="@(_newEmailError is not null ? "true" : "false")" />
     </div>
     <div class="field">
-        <label for="new-role">Роль</label>
+        <label for="new-role">Role</label>
         <select id="new-role" class="input" @bind="_newRole" disabled="@_busy">
             @foreach (var role in Enum.GetValues<UserRole>().OrderByDescending(r => r))
             {
-                <option value="@role">@Uk.Role(role)</option>
+                <option value="@role">@Ui.Role(role)</option>
             }
         </select>
     </div>
-    <button type="submit" class="btn primary" disabled="@(_busy || string.IsNullOrWhiteSpace(_newEmail))">Додати користувача</button>
+    <button type="submit" class="btn primary" disabled="@(_busy || string.IsNullOrWhiteSpace(_newEmail))">Add user</button>
 </form>
 @if (_newEmailError is not null)
 {
@@ -36,10 +36,10 @@
     <div class="banner ok" role="status">
         <span class="banner-icon" aria-hidden="true">✓</span>
         <div>
-            Тимчасовий пароль для <strong>@issued.Email</strong>: <code class="secret">@issued.Password</code>
-            <div class="small">Передайте його користувачу безпечним способом. Більше він не показуватиметься. Користувач зможе замінити його у розділі «Змінити пароль».</div>
+            Temporary password for <strong>@issued.Email</strong>: <code class="secret">@issued.Password</code>
+            <div class="small">Give it to the user in a secure way. It will not be shown again. The user can replace it under “Change password”.</div>
         </div>
-        <button type="button" class="btn" @onclick="() => _issued = null">Закрити</button>
+        <button type="button" class="btn" @onclick="() => _issued = null">Close</button>
     </div>
 }
 
@@ -50,21 +50,21 @@
     </p>
 }
 
-<section class="list" aria-label="Список користувачів">
+<section class="list" aria-label="User list">
     @if (_loadError is not null)
     {
         <p class="banner error" role="alert"><span class="banner-icon" aria-hidden="true">✕</span>@_loadError</p>
     }
     else if (_loading)
     {
-        <p class="muted">Завантаження…</p>
+        <p class="muted">Loading…</p>
     }
     else
     {
         <div class="table-wrap">
             <table class="data users">
                 <thead>
-                    <tr><th>Користувач</th><th>Роль</th><th>Стан</th><th>Дії</th></tr>
+                    <tr><th>User</th><th>Role</th><th>Status</th><th>Actions</th></tr>
                 </thead>
                 <tbody>
                     @foreach (var user in _users)
@@ -76,60 +76,60 @@
                                 @user.Email
                                 @if (own)
                                 {
-                                    <span class="badge limit">це ви</span>
+                                    <span class="badge limit">you</span>
                                 }
                             </td>
                             <td>
-                                <select class="input compact" value="@user.Role" disabled="@(_busy || own)" aria-label="@($"Роль користувача {user.Email}")"
+                                <select class="input compact" value="@user.Role" disabled="@(_busy || own)" aria-label="@($"Role of {user.Email}")"
                                         @onchange="e => ChangeRoleAsync(user, e)">
                                     @foreach (var role in Enum.GetValues<UserRole>().OrderByDescending(r => r))
                                     {
-                                        <option value="@role">@Uk.Role(role)</option>
+                                        <option value="@role">@Ui.Role(role)</option>
                                     }
                                 </select>
                             </td>
                             <td class="status-cell">
                                 @if (user.IsActive)
                                 {
-                                    <span class="badge done"><span aria-hidden="true">✓ </span>Активний</span>
+                                    <span class="badge done"><span aria-hidden="true">✓ </span>Active</span>
                                 }
                                 else
                                 {
-                                    <span class="badge limit"><span aria-hidden="true">⏸ </span>Деактивований</span>
+                                    <span class="badge limit"><span aria-hidden="true">⏸ </span>Deactivated</span>
                                 }
                                 @if (locked)
                                 {
-                                    <span class="badge adjusted"><span aria-hidden="true">⚠ </span>Заблоковано до @Uk.DateTime(user.LockoutEndsAt!.Value)</span>
+                                    <span class="badge adjusted"><span aria-hidden="true">⚠ </span>Locked until @Ui.DateTime(user.LockoutEndsAt!.Value)</span>
                                 }
                             </td>
                             <td>
                                 @if (_confirming is { } confirm && confirm.UserId == user.Id)
                                 {
                                     <div class="row-actions">
-                                        <span>@(confirm.Action == PendingAction.Deactivate ? "Деактивувати: сесії користувача завершаться одразу." : "Скинути пароль: старий перестане діяти, сесії завершаться.")</span>
-                                        <button type="button" class="btn primary" @onclick="ConfirmPendingAsync" disabled="@_busy">Підтвердити</button>
-                                        <button type="button" class="btn" @onclick="() => _confirming = null" disabled="@_busy">Скасувати</button>
+                                        <span>@(confirm.Action == PendingAction.Deactivate ? "Deactivate: the user's sessions end immediately." : "Reset password: the old one stops working and sessions end.")</span>
+                                        <button type="button" class="btn primary" @onclick="ConfirmPendingAsync" disabled="@_busy">Confirm</button>
+                                        <button type="button" class="btn" @onclick="() => _confirming = null" disabled="@_busy">Cancel</button>
                                     </div>
                                 }
                                 else if (own)
                                 {
-                                    <span class="muted small">Свій обліковий запис тут не змінюється. <a href="/account/password" target="_top">Змінити пароль</a></span>
+                                    <span class="muted small">Your own account cannot be changed here. <a href="/account/password" target="_top">Change password</a></span>
                                 }
                                 else
                                 {
                                     <div class="row-actions">
                                         @if (user.IsActive)
                                         {
-                                            <button type="button" class="btn" disabled="@_busy" @onclick="() => _confirming = (user.Id, PendingAction.ResetPassword)">Скинути пароль</button>
-                                            <button type="button" class="btn" disabled="@_busy" @onclick="() => _confirming = (user.Id, PendingAction.Deactivate)">Деактивувати</button>
+                                            <button type="button" class="btn" disabled="@_busy" @onclick="() => _confirming = (user.Id, PendingAction.ResetPassword)">Reset password</button>
+                                            <button type="button" class="btn" disabled="@_busy" @onclick="() => _confirming = (user.Id, PendingAction.Deactivate)">Deactivate</button>
                                         }
                                         else
                                         {
-                                            <button type="button" class="btn" disabled="@_busy" @onclick="() => ActivateAsync(user)">Активувати</button>
+                                            <button type="button" class="btn" disabled="@_busy" @onclick="() => ActivateAsync(user)">Activate</button>
                                         }
                                         @if (locked)
                                         {
-                                            <button type="button" class="btn" disabled="@_busy" @onclick="() => UnlockAsync(user)">Розблокувати</button>
+                                            <button type="button" class="btn" disabled="@_busy" @onclick="() => UnlockAsync(user)">Unlock</button>
                                         }
                                     </div>
                                 }
@@ -194,7 +194,7 @@
         }
         catch (Exception)
         {
-            _loadError = "Не вдалося завантажити користувачів. Спробуйте оновити сторінку.";
+            _loadError = "Could not load the users. Try reloading the page.";
         }
         finally
         {
@@ -217,10 +217,10 @@
                     _newRole = UserRole.PricingManager;
                     break;
                 case CreateUserOutcome.EmailTaken:
-                    _newEmailError = "Користувач із такою поштою вже є.";
+                    _newEmailError = "A user with this email already exists.";
                     break;
                 default:
-                    _newEmailError = "Некоректна адреса електронної пошти.";
+                    _newEmailError = "Invalid email address.";
                     break;
             }
         });
@@ -233,7 +233,7 @@
         await RunAsync(async () =>
         {
             var outcome = await Admin.ChangeRoleAsync(user.Id, role);
-            Report(outcome, $"Роль {user.Email}: {Uk.Role(role)}. Користувачу потрібно увійти знову.");
+            Report(outcome, $"Role of {user.Email}: {Ui.Role(role)}. The user has to sign in again.");
         });
     }
 
@@ -246,7 +246,7 @@
         {
             if (pending.Action == PendingAction.Deactivate)
             {
-                Report(await Admin.SetActiveAsync(user.Id, false), $"{user.Email} деактивовано.");
+                Report(await Admin.SetActiveAsync(user.Id, false), $"{user.Email} deactivated.");
                 return;
             }
 
@@ -257,17 +257,17 @@
     }
 
     private Task ActivateAsync(UserListItem user) =>
-        RunAsync(async () => Report(await Admin.SetActiveAsync(user.Id, true), $"{user.Email} активовано."));
+        RunAsync(async () => Report(await Admin.SetActiveAsync(user.Id, true), $"{user.Email} activated."));
 
     private Task UnlockAsync(UserListItem user) =>
-        RunAsync(async () => Report(await Admin.UnlockAsync(user.Id), $"{user.Email} розблоковано."));
+        RunAsync(async () => Report(await Admin.UnlockAsync(user.Id), $"{user.Email} unlocked."));
 
     private void Report(ManageUserOutcome outcome, string success) => _message = outcome switch
     {
         ManageUserOutcome.Applied => (true, success),
-        ManageUserOutcome.OwnAccount => (false, "Власний обліковий запис тут змінювати не можна."),
-        ManageUserOutcome.LastAdministrator => (false, "Має залишитися хоча б один активний адміністратор."),
-        _ => (false, "Користувача не знайдено. Список оновлено."),
+        ManageUserOutcome.OwnAccount => (false, "You cannot change your own account here."),
+        ManageUserOutcome.LastAdministrator => (false, "At least one active administrator must remain."),
+        _ => (false, "User not found. The list was refreshed."),
     };
 
     /// <summary>One action at a time, always ending with a fresh list: what is on screen is what is in the database.</summary>
@@ -284,7 +284,7 @@
         }
         catch (Exception)
         {
-            _message = (false, "Не вдалося виконати дію через помилку сервера. Перевірте список і спробуйте ще раз.");
+            _message = (false, "The action failed because of a server error. Check the list and try again.");
             _refreshCount++;
         }
         finally

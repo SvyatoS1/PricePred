@@ -4,50 +4,50 @@
 @inject IDashboardService Dashboard
 @inject PersistentComponentState ApplicationState
 
-<PageTitle>Історія змін цін</PageTitle>
+<PageTitle>Price history</PageTitle>
 
-<p><a href="/">‹ Назад до рекомендацій</a></p>
+<p><a href="/">‹ Back to recommendations</a></p>
 
 @if (_loadError)
 {
-    <p class="banner error" role="alert"><span class="banner-icon" aria-hidden="true">✕</span>Не вдалося завантажити історію. Оновіть сторінку.</p>
+    <p class="banner error" role="alert"><span class="banner-icon" aria-hidden="true">✕</span>Could not load the history. Reload the page.</p>
 }
 else if (_loading)
 {
-    <p class="muted">Завантаження…</p>
+    <p class="muted">Loading…</p>
 }
 else if (_product is null)
 {
-    <h1>Товар не знайдено</h1>
+    <h1>Product not found</h1>
 }
 else
 {
-    <h1>Історія змін цін: @_product.Product.Name</h1>
-    <p class="muted">Категорія: @_product.Product.Category · поточна ціна: @Uk.Price(_product.Product.CurrentPrice)</p>
+    <h1>Price history: @_product.Product.Name</h1>
+    <p class="muted">Category: @_product.Product.Category · current price: @Ui.Price(_product.Product.CurrentPrice)</p>
 
     <section aria-labelledby="audit-title">
-        <h2 id="audit-title">Журнал змін цін</h2>
-        <p class="muted small">Журнал лише для читання: записи неможливо змінити чи видалити.</p>
+        <h2 id="audit-title">Price change log</h2>
+        <p class="muted small">Read-only log: entries cannot be changed or deleted.</p>
         @if (_audit.Count == 0)
         {
-            <p class="muted">Змін цін ще не було.</p>
+            <p class="muted">No price changes yet.</p>
         }
         else
         {
             <div class="table-wrap">
                 <table class="data">
                     <thead>
-                        <tr><th>Дата</th><th class="num">Стара ціна</th><th class="num">Нова ціна</th><th class="num">Зміна</th><th>Джерело</th><th>Користувач</th><th>Версія моделі</th></tr>
+                        <tr><th>Date</th><th class="num">Old price</th><th class="num">New price</th><th class="num">Change</th><th>Source</th><th>User</th><th>Model version</th></tr>
                     </thead>
                     <tbody>
                         @foreach (var entry in _audit)
                         {
                             <tr @key="entry.Id">
-                                <td>@Uk.DateTime(entry.Timestamp)</td>
-                                <td class="num">@Uk.Price(entry.OldPrice)</td>
-                                <td class="num strong">@Uk.Price(entry.NewPrice)</td>
-                                <td class="num">@Uk.Percent(entry.OldPrice == 0 ? 0 : (entry.NewPrice - entry.OldPrice) / entry.OldPrice)</td>
-                                <td>@Uk.Source(entry.Source)</td>
+                                <td>@Ui.DateTime(entry.Timestamp)</td>
+                                <td class="num">@Ui.Price(entry.OldPrice)</td>
+                                <td class="num strong">@Ui.Price(entry.NewPrice)</td>
+                                <td class="num">@Ui.Percent(entry.OldPrice == 0 ? 0 : (entry.NewPrice - entry.OldPrice) / entry.OldPrice)</td>
+                                <td>@Ui.Source(entry.Source)</td>
                                 <td>@(entry.UserEmail ?? "—")</td>
                                 <td class="muted">@(entry.ModelVersion ?? "—")</td>
                             </tr>
@@ -59,27 +59,27 @@ else
     </section>
 
     <section aria-labelledby="rules-title">
-        <h2 id="rules-title">Зміни правил товару</h2>
-        <p class="muted small">Хто й коли змінював собівартість, межі цін, маржу чи максимальну зміну. Записи неможливо змінити чи видалити.</p>
+        <h2 id="rules-title">Product rule changes</h2>
+        <p class="muted small">Who changed the cost, price limits, margin or maximum change, and when. Entries cannot be changed or deleted.</p>
         @if (_ruleChanges.Count == 0)
         {
-            <p class="muted">Правила цього товару ще не змінювалися.</p>
+            <p class="muted">This product's rules have not been changed yet.</p>
         }
         else
         {
             <div class="table-wrap">
                 <table class="data">
                     <thead>
-                        <tr><th>Дата</th><th>Користувач</th><th>Що змінилося</th></tr>
+                        <tr><th>Date</th><th>User</th><th>What changed</th></tr>
                     </thead>
                     <tbody>
                         @foreach (var change in _ruleChanges)
                         {
                             <tr @key="change.Id">
-                                <td>@Uk.DateTime(change.ChangedAt)</td>
+                                <td>@Ui.DateTime(change.ChangedAt)</td>
                                 <td>@(change.UserEmail ?? "—")</td>
                                 <td>
-                                    @foreach (var line in Uk.RuleDifferences(change.Before, change.After))
+                                    @foreach (var line in Ui.RuleDifferences(change.Before, change.After))
                                     {
                                         <div>@line</div>
                                     }
@@ -93,34 +93,34 @@ else
     </section>
 
     <section aria-labelledby="sync-title">
-        <h2 id="sync-title">Передача цін в ERP</h2>
+        <h2 id="sync-title">Price delivery to the ERP</h2>
         @if (string.IsNullOrWhiteSpace(_product.Product.ExternalId))
         {
-            <p class="muted">Товар не пов'язаний з ERP, тому ціни туди не передаються.</p>
+            <p class="muted">The product is not linked to the ERP, so no prices are sent there.</p>
         }
         else
         {
-            <p class="muted small">Ідентифікатор товару в ERP: @_product.Product.ExternalId</p>
+            <p class="muted small">ERP reference: @_product.Product.ExternalId</p>
             @if (_pushes.Count == 0)
             {
-                <p class="muted">Ціни цього товару ще не передавалися.</p>
+                <p class="muted">No prices of this product have been sent yet.</p>
             }
             else
             {
                 <div class="table-wrap">
                     <table class="data">
                         <thead>
-                            <tr><th>Рішення від</th><th class="num">Ціна</th><th>Стан</th><th class="num">Спроб</th><th>Остання спроба</th><th>Помилка</th></tr>
+                            <tr><th>Decided at</th><th class="num">Price</th><th>Status</th><th class="num">Attempts</th><th>Last attempt</th><th>Error</th></tr>
                         </thead>
                         <tbody>
                             @foreach (var push in _pushes)
                             {
                                 <tr @key="push.Id">
-                                    <td>@Uk.DateTime(push.CreatedAt)</td>
-                                    <td class="num strong">@Uk.Price(push.Price)</td>
-                                    <td>@Uk.PushStatus(push.Status)</td>
+                                    <td>@Ui.DateTime(push.CreatedAt)</td>
+                                    <td class="num strong">@Ui.Price(push.Price)</td>
+                                    <td>@Ui.PushStatus(push.Status)</td>
                                     <td class="num">@push.Attempts</td>
-                                    <td>@(push.LastAttemptAt is { } at ? Uk.DateTime(at) : "—")</td>
+                                    <td>@(push.LastAttemptAt is { } at ? Ui.DateTime(at) : "—")</td>
                                     <td class="small">@(push.LastError ?? "—")</td>
                                 </tr>
                             }
@@ -132,30 +132,30 @@ else
     </section>
 
     <section aria-labelledby="recs-title">
-        <h2 id="recs-title">Усі рекомендації щодо цього товару</h2>
-        <p class="muted small">Включно із замінами новими перерахунками: нічого не видаляється.</p>
+        <h2 id="recs-title">All recommendations for this product</h2>
+        <p class="muted small">Including those replaced by later recalculations: nothing is deleted.</p>
         @if (_recommendations.Count == 0)
         {
-            <p class="muted">Рекомендацій ще не було.</p>
+            <p class="muted">No recommendations yet.</p>
         }
         else
         {
             <div class="table-wrap">
                 <table class="data">
                     <thead>
-                        <tr><th>Створено</th><th class="num">Базова ціна</th><th class="num">Рекомендована</th><th class="num">Застосована</th><th>Статус</th><th>Рішення</th><th>Обмеження</th></tr>
+                        <tr><th>Created</th><th class="num">Base price</th><th class="num">Recommended</th><th class="num">Applied</th><th>Status</th><th>Decision</th><th>Limit</th></tr>
                     </thead>
                     <tbody>
                         @foreach (var r in _recommendations)
                         {
                             <tr @key="r.Id">
-                                <td>@Uk.DateTime(r.CreatedAt)</td>
-                                <td class="num">@(r.BasePrice is { } basePrice ? Uk.Price(basePrice) : "—")</td>
-                                <td class="num">@Uk.Price(r.RecommendedPrice)</td>
-                                <td class="num strong">@(r.DecidedPrice is { } p ? Uk.Price(p) : "—")</td>
+                                <td>@Ui.DateTime(r.CreatedAt)</td>
+                                <td class="num">@(r.BasePrice is { } basePrice ? Ui.Price(basePrice) : "—")</td>
+                                <td class="num">@Ui.Price(r.RecommendedPrice)</td>
+                                <td class="num strong">@(r.DecidedPrice is { } p ? Ui.Price(p) : "—")</td>
                                 <td><StatusBadge Status="r.Status" /></td>
-                                <td>@(r.DecidedAt is { } at ? Uk.DateTime(at) : "—")</td>
-                                <td>@(r.ConstraintBound is { } b ? Uk.BindingLabel(b) : "")</td>
+                                <td>@(r.DecidedAt is { } at ? Ui.DateTime(at) : "—")</td>
+                                <td>@(r.ConstraintBound is { } b ? Ui.BindingLabel(b) : "")</td>
                             </tr>
                         }
                     </tbody>
