@@ -7,7 +7,7 @@ public class PriceInputTests
 {
     [Theory]
     [InlineData("99.90", 99.90)]
-    [InlineData("99,90", 99.90)]      // Ukrainian decimal comma
+    [InlineData("99,90", 99.90)]      // a decimal comma is still accepted
     [InlineData(" 100 ", 100)]
     [InlineData("90", 90)]            // lower bound is allowed
     [InlineData("110", 110)]          // upper bound is allowed
@@ -22,6 +22,7 @@ public class PriceInputTests
     [Theory]
     [InlineData("1 234,5")]       // plain and no-break spaces as thousands separators
     [InlineData("1 234,5")]
+    [InlineData("1,234.5")]       // English thousands separator
     public void Validate_IgnoresThousandsSeparators(string text)
     {
         Assert.Null(PriceInput.Validate(text, 1000m, 2000m, out var price));
@@ -34,7 +35,7 @@ public class PriceInputTests
     [InlineData("   ")]
     public void Validate_EmptyInput_AsksForAPrice(string? text)
     {
-        Assert.Equal("Введіть ціну.", PriceInput.Validate(text, 90m, 110m, out _));
+        Assert.Equal("Enter a price.", PriceInput.Validate(text, 90m, 110m, out _));
     }
 
     [Theory]
@@ -45,7 +46,7 @@ public class PriceInputTests
     [InlineData("99.9.9")]
     public void Validate_NonNumbers_AreRejected(string text)
     {
-        Assert.Contains("числом", PriceInput.Validate(text, 90m, 110m, out _));
+        Assert.Contains("must be a number", PriceInput.Validate(text, 90m, 110m, out _));
     }
 
     [Theory]
@@ -53,13 +54,13 @@ public class PriceInputTests
     [InlineData("-5")]
     public void Validate_ZeroAndNegative_AreRejected(string text)
     {
-        Assert.Contains("більшою за нуль", PriceInput.Validate(text, 90m, 110m, out _));
+        Assert.Contains("greater than zero", PriceInput.Validate(text, 90m, 110m, out _));
     }
 
     [Fact]
     public void Validate_MoreThanTwoDecimals_IsRejected()
     {
-        Assert.Contains("двох знаків", PriceInput.Validate("99.999", 90m, 110m, out _));
+        Assert.Contains("two decimal places", PriceInput.Validate("99.999", 90m, 110m, out _));
     }
 
     [Theory]
@@ -70,21 +71,21 @@ public class PriceInputTests
     {
         var error = PriceInput.Validate(text, 90m, 110m, out _);
 
-        Assert.Contains("Дозволений діапазон", error);
-        Assert.Contains("90,00", error);
-        Assert.Contains("110,00", error);
+        Assert.Contains("Allowed range", error);
+        Assert.Contains("90.00", error);
+        Assert.Contains("110.00", error);
     }
 }
 
 public class ExplanationViewTests
 {
     [Fact]
-    public void Parse_ShapBarsAreSortedByAbsoluteImpactWithUkrainianLabels()
+    public void Parse_ShapBarsAreSortedByAbsoluteImpactWithReadableLabels()
     {
         var view = ExplanationView.Parse("""{"shap":{"price":0.1,"stock_level":-2.5,"seasonality":0.7}}""");
 
         Assert.Equal(new[] { "stock_level", "seasonality", "price" }, view.Shap.Select(b => b.Feature));
-        Assert.Equal("Рівень запасів", view.Shap[0].Label);
+        Assert.Equal("Stock level", view.Shap[0].Label);
         Assert.Equal(-2.5, view.Shap[0].Value);
     }
 
@@ -154,52 +155,62 @@ public class ExplanationViewTests
     }
 }
 
-public class UkTests
+public class UiTests
 {
     [Fact]
-    public void Formatting_UsesUkrainianConventions()
+    public void Formatting_UsesEnglishConventions()
     {
-        Assert.Equal("1 234,50", Uk.Price(1234.5m));
-        Assert.Equal("+10,0%", Uk.Percent(0.10m));
-        Assert.Equal("-2,5%", Uk.Percent(-0.025m));
+        Assert.Equal("1,234.50", Ui.Price(1234.5m));
+        Assert.Equal("+10.0%", Ui.Percent(0.10m));
+        Assert.Equal("-2.5%", Ui.Percent(-0.025m));
     }
 
     [Fact]
     public void DateTime_IsShownInTheManagersTimeZone_NotTheServers()
     {
-        if (Uk.DisplayZone.Id is not ("Europe/Kyiv" or "Europe/Kiev" or "FLE Standard Time")) return;   // tz data missing on this machine
+        if (Ui.DisplayZone.Id is not ("Europe/Kyiv" or "Europe/Kiev" or "FLE Standard Time")) return;   // tz data missing on this machine
 
-        Assert.Equal("15.07.2026 15:30", Uk.DateTime(new DateTime(2026, 7, 15, 12, 30, 0, DateTimeKind.Utc)));   // summer: UTC+3
-        Assert.Equal("15.01.2026 14:30", Uk.DateTime(new DateTime(2026, 1, 15, 12, 30, 0, DateTimeKind.Utc)));   // winter: UTC+2
+        Assert.Equal("15 Jul 2026 15:30", Ui.DateTime(new DateTime(2026, 7, 15, 12, 30, 0, DateTimeKind.Utc)));   // summer: UTC+3
+        Assert.Equal("15 Jan 2026 14:30", Ui.DateTime(new DateTime(2026, 1, 15, 12, 30, 0, DateTimeKind.Utc)));   // winter: UTC+2
     }
 
     [Fact]
     public void DateTime_TreatsAnUnspecifiedKindAsUtc_AsEfCoreMaterializesIt()
     {
-        if (Uk.DisplayZone.Id is not ("Europe/Kyiv" or "Europe/Kiev" or "FLE Standard Time")) return;
+        if (Ui.DisplayZone.Id is not ("Europe/Kyiv" or "Europe/Kiev" or "FLE Standard Time")) return;
 
-        Assert.Equal("15.07.2026 15:30", Uk.DateTime(new DateTime(2026, 7, 15, 12, 30, 0, DateTimeKind.Unspecified)));
+        Assert.Equal("15 Jul 2026 15:30", Ui.DateTime(new DateTime(2026, 7, 15, 12, 30, 0, DateTimeKind.Unspecified)));
     }
 
     [Fact]
-    public void EveryStatusAndSourceHasAUkrainianLabel()
+    public void EveryStatusSourceAndPushStatusHasItsOwnReadableLabel()
     {
-        foreach (var s in Enum.GetValues<RecommendationStatus>()) Assert.DoesNotContain(s.ToString(), Uk.Status(s));
-        foreach (var s in Enum.GetValues<AuditSource>().Where(s => s != AuditSource.Dynamics)) Assert.DoesNotContain(s.ToString(), Uk.Source(s));
-        Assert.Equal("ERP", Uk.Source(AuditSource.Dynamics));
+        // A missing case falls back to the enum name: "PendingReview" (PascalCase) would show up on screen.
+        static void AllLabelled<T>(Func<T, string> label) where T : struct, Enum
+        {
+            var labels = Enum.GetValues<T>().Select(label).ToList();
+            Assert.Equal(labels.Count, labels.Distinct().Count());
+            Assert.All(labels, l => Assert.DoesNotMatch("^[A-Z][a-z]+[A-Z]", l));
+        }
+
+        AllLabelled<RecommendationStatus>(Ui.Status);
+        AllLabelled<AuditSource>(Ui.Source);
+        AllLabelled<PricePushStatus>(Ui.PushStatus);
+        AllLabelled<UserRole>(Ui.Role);
+        Assert.Equal("ERP", Ui.Source(AuditSource.Dynamics));
     }
 
     [Fact]
-    public void EveryModelFeatureHasAUkrainianLabel()
+    public void EveryModelFeatureHasAReadableLabel()
     {
         foreach (var name in PricePred.Application.Pricing.FeatureVector.Names)
-            Assert.NotEqual(name, Uk.Feature(name));
+            Assert.NotEqual(name, Ui.Feature(name));
     }
 
     [Fact]
     public void BindingMessages_ExplainWhichWayThePolicyIsLimitingTheModel()
     {
-        Assert.Contains("вищу ціну", Uk.BindingMessage(PriceBound.Upper));
-        Assert.Contains("нижчу ціну", Uk.BindingMessage(PriceBound.Lower));
+        Assert.Contains("higher price", Ui.BindingMessage(PriceBound.Upper));
+        Assert.Contains("lower price", Ui.BindingMessage(PriceBound.Lower));
     }
 }

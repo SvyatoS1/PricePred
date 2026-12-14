@@ -3,14 +3,14 @@
 @attribute [AllowAnonymous]
 @using System.Diagnostics
 
-<PageTitle>Помилка</PageTitle>
+<PageTitle>Error</PageTitle>
 
-<h1>Сталася помилка</h1>
-<p>Під час обробки запиту сталася непередбачена помилка. Жодних змін не збережено частково: рішення щодо цін записуються лише повністю.</p>
-<p>Спробуйте ще раз або <a href="/">поверніться до рекомендацій</a>.</p>
+<h1>An error occurred</h1>
+<p>An unexpected error occurred while processing the request. Nothing was saved partially: price decisions are saved only in full.</p>
+<p>Try again or <a href="/">go back to the recommendations</a>.</p>
 @if (!string.IsNullOrEmpty(_requestId))
 {
-    <p class="muted small">Ідентифікатор запиту для звернення до адміністратора: <code>@_requestId</code></p>
+    <p class="muted small">Request ID to give to the administrator: <code>@_requestId</code></p>
 }
 
 @code {

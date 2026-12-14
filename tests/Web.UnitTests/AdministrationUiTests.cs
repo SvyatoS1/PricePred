@@ -21,11 +21,11 @@ public class ProductRulesFormTests
     private static ProductRulesForm Valid() => ProductRulesForm.From(Rules);
 
     [Fact]
-    public void TheForm_ShowsPercentsAndUkrainianDecimals_AndRebuildsExactlyTheSameRules()
+    public void TheForm_ShowsPercentsAndDecimals_AndRebuildsExactlyTheSameRules()
     {
         var form = Valid();
 
-        Assert.Equal(("59,90", "130,50", "12,5", "10"), (form.Cost, form.MaxPrice, form.MinMarginPercent, form.MaxChangePercent));
+        Assert.Equal(("59.90", "130.50", "12.5", "10"), (form.Cost, form.MaxPrice, form.MinMarginPercent, form.MaxChangePercent));
         Assert.Equal(Rules, form.TryBuild(out var errors));
         Assert.Empty(errors);
     }
@@ -42,7 +42,8 @@ public class ProductRulesFormTests
     [InlineData("99.5", 99.5)]
     [InlineData("99,5", 99.5)]
     [InlineData("1 299,50", 1299.5)]
-    [InlineData("1 299,50", 1299.5)]   // no-break space, as Ukrainian number formatting produces
+    [InlineData("1 299,50", 1299.5)]   // no-break space as a thousands separator, decimal comma
+    [InlineData("1,299.50", 1299.5)]   // English thousands separator
     public void NumbersAreReadTheWayPeopleTypeThem(string text, double expected)
     {
         var form = Valid();
@@ -52,17 +53,17 @@ public class ProductRulesFormTests
     }
 
     [Theory]
-    [InlineData(nameof(ProductRulesForm.Cost), "", "Заповніть")]
-    [InlineData(nameof(ProductRulesForm.Cost), "abc", "Вкажіть число")]
-    [InlineData(nameof(ProductRulesForm.Cost), "-1", "від'ємною")]
-    [InlineData(nameof(ProductRulesForm.Cost), "1,23456", "чотирьох знаків")]
-    [InlineData(nameof(ProductRulesForm.Cost), "2000000000", "Завелике")]
-    [InlineData(nameof(ProductRulesForm.MinPrice), "0", "більшою за нуль")]
-    [InlineData(nameof(ProductRulesForm.MaxPrice), "50", "меншою за мінімальну")]
-    [InlineData(nameof(ProductRulesForm.MinMarginPercent), "100", "від 0 до 99,99")]
-    [InlineData(nameof(ProductRulesForm.MinMarginPercent), "12,345", "двох знаків")]
-    [InlineData(nameof(ProductRulesForm.MaxChangePercent), "0", "більшою за 0")]
-    [InlineData(nameof(ProductRulesForm.MaxChangePercent), "101", "не більшою за 100")]
+    [InlineData(nameof(ProductRulesForm.Cost), "", "Fill in")]
+    [InlineData(nameof(ProductRulesForm.Cost), "abc", "Enter a number")]
+    [InlineData(nameof(ProductRulesForm.Cost), "-1", "negative")]
+    [InlineData(nameof(ProductRulesForm.Cost), "1,23456", "four decimal places")]
+    [InlineData(nameof(ProductRulesForm.Cost), "2000000000", "too large")]
+    [InlineData(nameof(ProductRulesForm.MinPrice), "0", "greater than zero")]
+    [InlineData(nameof(ProductRulesForm.MaxPrice), "50", "lower than the minimum")]
+    [InlineData(nameof(ProductRulesForm.MinMarginPercent), "100", "between 0 and 99.99")]
+    [InlineData(nameof(ProductRulesForm.MinMarginPercent), "12,345", "two decimal places")]
+    [InlineData(nameof(ProductRulesForm.MaxChangePercent), "0", "greater than 0")]
+    [InlineData(nameof(ProductRulesForm.MaxChangePercent), "101", "at most 100")]
     public void EachMistake_IsShownOnItsOwnField(string field, string text, string message)
     {
         var form = Valid();
@@ -77,17 +78,17 @@ public class ProductRulesFormTests
 public class AdminTextTests
 {
     [Fact]
-    public void RuleDifferences_ListOnlyWhatChanged_InPlainUkrainian()
+    public void RuleDifferences_ListOnlyWhatChanged_InPlainWords()
     {
         var before = new ProductRules(60m, 80m, 130m, 0.15m, 0.10m, true);
         var after = before with { MaxPrice = 140.5m, MinMarginThreshold = 0.2m, IsActive = false };
 
         Assert.Equal(new[]
         {
-            "Максимальна ціна: 130,00 → 140,50",
-            "Мінімальна маржа: 15 % → 20 %",
-            "Товар деактивовано",
-        }, Uk.RuleDifferences(before, after));
+            "Maximum price: 130.00 → 140.50",
+            "Minimum margin: 15% → 20%",
+            "Product deactivated",
+        }, Ui.RuleDifferences(before, after));
     }
 
     [Fact]
@@ -95,22 +96,23 @@ public class AdminTextTests
     {
         var before = new ProductRules(60m, 80m, 130m, 0.15m, 0.10m, true);
 
-        Assert.Equal(new[] { "Увімкнено режим аварійного дефіциту", "Стеля під час дефіциту: × 1,5 → × 2,0" },
-            Uk.RuleDifferences(before, before with { IsEmergencyDeficit = true, EmergencyCeilingMultiplier = 2m }));
-        Assert.Equal(new[] { "Режим аварійного дефіциту вимкнено" },
-            Uk.RuleDifferences(before with { IsEmergencyDeficit = true }, before));
+        Assert.Equal(new[] { "Emergency shortage mode turned on", "Ceiling during shortage: × 1.5 → × 2.0" },
+            Ui.RuleDifferences(before, before with { IsEmergencyDeficit = true, EmergencyCeilingMultiplier = 2m }));
+        Assert.Equal(new[] { "Emergency shortage mode turned off" },
+            Ui.RuleDifferences(before with { IsEmergencyDeficit = true }, before));
     }
 
     [Fact]
-    public void EveryRole_HasAUkrainianName()
+    public void EveryRole_HasAReadableName()
     {
-        foreach (var role in Enum.GetValues<UserRole>()) Assert.NotEqual(role.ToString(), Uk.Role(role));
+        Assert.Equal("Administrator", Ui.Role(UserRole.Administrator));
+        Assert.Equal("Pricing manager", Ui.Role(UserRole.PricingManager));   // not the identifier "PricingManager"
     }
 
     [Fact]
     public void AConcurrentRuleChange_HasItsOwnExplanationForManagers()
     {
-        Assert.Contains("Адміністратор щойно змінив правила", DashboardService.StaleMessage(ConfirmRecommendationUseCase.ConcurrentRulesChangeReason));
+        Assert.Contains("An administrator changed this product's rules", DashboardService.StaleMessage(ConfirmRecommendationUseCase.ConcurrentRulesChangeReason));
     }
 }
 
@@ -143,10 +145,10 @@ public class ProductRulesEditorTests : BunitContext
         var cut = Editor();
 
         Assert.Contains("Кросівки", cut.Find("h2").TextContent);
-        Assert.Equal(new[] { "60,00", "80,00", "130,00", "15", "10", "1,5" }, cut.FindAll(".form-grid input").Select(i => i.GetAttribute("value")));
-        Assert.Contains("100,00", cut.Find("dl.facts").TextContent);
+        Assert.Equal(new[] { "60.00", "80.00", "130.00", "15", "10", "1.5" }, cut.FindAll(".form-grid input").Select(i => i.GetAttribute("value")));
+        Assert.Contains("100.00", cut.Find("dl.facts").TextContent);
         Assert.Equal(6, cut.FindAll(".form-grid input").Count);                // no field for the current price
-        Assert.Contains("від 90,00 до 110,00", cut.Find(".preview").TextContent);
+        Assert.Contains("from 90.00 to 110.00", cut.Find(".preview").TextContent);
         Assert.Equal($"/products/{_item.Id}/history", cut.Find("a.btn.link").GetAttribute("href"));
     }
 
@@ -160,7 +162,7 @@ public class ProductRulesEditorTests : BunitContext
         Assert.False(cut.Find("button.primary").HasAttribute("disabled"));
 
         cut.Find(".form-actions button:not(.primary)").Click();
-        Assert.Equal("130,00", cut.FindAll(".form-grid input")[MaxPrice].GetAttribute("value"));
+        Assert.Equal("130.00", cut.FindAll(".form-grid input")[MaxPrice].GetAttribute("value"));
         Assert.True(cut.Find("button.primary").HasAttribute("disabled"));
     }
 
@@ -172,7 +174,7 @@ public class ProductRulesEditorTests : BunitContext
         var cut = Editor();
 
         cut.Find("fieldset.emergency input[type=checkbox]").Change(true);
-        Assert.Contains("від 80,00 до 120,00", cut.Find(".preview").TextContent);   // +/-20 % instead of 10 %
+        Assert.Contains("from 80.00 to 120.00", cut.Find(".preview").TextContent);   // +/-20 % instead of 10 %
 
         cut.Find("form").Submit();
         _admin.Received(1).SaveRulesAsync(_item.Id, Arg.Is<ProductRules>(r => r.IsEmergencyDeficit && r.EmergencyCeilingMultiplier == 1.5m),
@@ -186,7 +188,7 @@ public class ProductRulesEditorTests : BunitContext
 
         Type(cut, EmergencyCeiling, "3,5");
 
-        Assert.Contains("від 1 до 3,0", cut.Find(".hint.error").TextContent);
+        Assert.Contains("between 1 and 3.0", cut.Find(".hint.error").TextContent);
         Assert.True(cut.Find("button.primary").HasAttribute("disabled"));
     }
 
@@ -197,7 +199,7 @@ public class ProductRulesEditorTests : BunitContext
 
         Type(cut, MaxChange, "20");
 
-        Assert.Contains("від 80,00 до 120,00", cut.Find(".preview").TextContent);
+        Assert.Contains("from 80.00 to 120.00", cut.Find(".preview").TextContent);
     }
 
     [Fact]
@@ -207,7 +209,7 @@ public class ProductRulesEditorTests : BunitContext
 
         Type(cut, MaxPrice, "50");
 
-        Assert.Contains("меншою за мінімальну", cut.Find(".hint.error").TextContent);
+        Assert.Contains("lower than the minimum", cut.Find(".hint.error").TextContent);
         Assert.Equal("true", cut.FindAll(".form-grid input")[MaxPrice].GetAttribute("aria-invalid"));
         Assert.True(cut.Find("button.primary").HasAttribute("disabled"));
         Assert.Empty(cut.FindAll(".preview"));
@@ -221,14 +223,14 @@ public class ProductRulesEditorTests : BunitContext
 
         cut.Find("form.rules-form").Submit();
 
-        cut.WaitForAssertion(() => Assert.Contains("Правила збережено", cut.Find(".banner.ok").TextContent));
+        cut.WaitForAssertion(() => Assert.Contains("Rules saved", cut.Find(".banner.ok").TextContent));
         _admin.Received(1).SaveRulesAsync(_item.Id, _item.Rules with { MaxPrice = 140m }, 3, false, Arg.Any<CancellationToken>());
         Assert.Equal(1, _saved);
         Assert.True(cut.Find("button.primary").HasAttribute("disabled"));   // saved: nothing left to save
 
         _admin.QueueRecalculationAsync(Arg.Any<CancellationToken>()).Returns(true);
         cut.Find(".banner.ok button").Click();
-        cut.WaitForAssertion(() => Assert.Contains("Перерахунок запущено", cut.Find(".banner.ok").TextContent));
+        cut.WaitForAssertion(() => Assert.Contains("Recalculation started", cut.Find(".banner.ok").TextContent));
     }
 
     [Fact]
@@ -252,7 +254,7 @@ public class ProductRulesEditorTests : BunitContext
 
         Type(cut, Cost, "95");   // margin floor 111.77 is out of reach of +10% from 100
 
-        Assert.Contains("суперечать одне одному", cut.Find(".banner.warn").TextContent);
+        Assert.Contains("contradict each other", cut.Find(".banner.warn").TextContent);
         Assert.True(cut.Find("button.primary").HasAttribute("disabled"));
 
         cut.Find(".banner.warn input[type=checkbox]").Change(true);
@@ -269,7 +271,7 @@ public class ProductRulesEditorTests : BunitContext
 
         Type(cut, MaxPrice, "90");
 
-        Assert.Contains("виходить за межі", cut.Find(".banner.info").TextContent);
+        Assert.Contains("is outside this range", cut.Find(".banner.info").TextContent);
     }
 
     [Fact]
@@ -280,7 +282,7 @@ public class ProductRulesEditorTests : BunitContext
         var cut = Editor();
         Type(cut, MaxPrice, "140");
         cut.Find("form.rules-form").Submit();
-        cut.WaitForAssertion(() => Assert.Contains("Інший адміністратор", cut.Find(".banner.error").TextContent));
+        cut.WaitForAssertion(() => Assert.Contains("Another administrator", cut.Find(".banner.error").TextContent));
         _admin.ClearReceivedCalls();
 
         cut.Find(".banner.error button").Click();
@@ -299,7 +301,7 @@ public class ProductRulesEditorTests : BunitContext
 
         cut.Find("form.rules-form").Submit();
 
-        cut.WaitForAssertion(() => Assert.Contains("Не вдалося зберегти", cut.Find(".banner.error").TextContent));
+        cut.WaitForAssertion(() => Assert.Contains("Could not save", cut.Find(".banner.error").TextContent));
     }
 
     [Fact]
@@ -307,7 +309,7 @@ public class ProductRulesEditorTests : BunitContext
     {
         _admin.GetProductAsync(_item.Id, Arg.Any<CancellationToken>()).Returns<ProductListItem?>(_ => throw new InvalidOperationException("db"));
 
-        Assert.Contains("Не вдалося завантажити", Editor().Find(".banner.error").TextContent);
+        Assert.Contains("Could not load", Editor().Find(".banner.error").TextContent);
     }
 }
 
@@ -335,18 +337,18 @@ public class AdminProductsPageTests : BunitContext
         var rows = Render<AdminProducts>().FindAll("table.selectable tbody tr");
 
         Assert.Equal(2, rows.Count);
-        Assert.Contains("80,00 – 130,00", rows[0].TextContent);
-        Assert.Contains("15 %", rows[0].TextContent);
-        Assert.Contains("10 %", rows[0].TextContent);
-        Assert.DoesNotContain("Неактивний", rows[0].TextContent);
-        Assert.Contains("Неактивний", rows[1].TextContent);
+        Assert.Contains("80.00 – 130.00", rows[0].TextContent);
+        Assert.Contains("15%", rows[0].TextContent);
+        Assert.Contains("10%", rows[0].TextContent);
+        Assert.DoesNotContain("Inactive", rows[0].TextContent);
+        Assert.Contains("Inactive", rows[1].TextContent);
     }
 
     [Fact]
     public void SelectingAProduct_OpensItsRules()
     {
         var cut = Render<AdminProducts>();
-        Assert.Contains("Виберіть товар у списку", cut.Find("aside.side").TextContent);
+        Assert.Contains("Select a product in the list", cut.Find("aside.side").TextContent);
 
         cut.FindAll("button.rowbtn")[0].Click();
 
@@ -387,7 +389,7 @@ public class AdminProductsPageTests : BunitContext
     {
         _admin.GetProductsAsync(Arg.Any<ProductListQuery>(), Arg.Any<CancellationToken>()).Returns<PagedResult<ProductListItem>>(_ => throw new InvalidOperationException("db"));
 
-        Assert.Contains("Не вдалося завантажити товари", Render<AdminProducts>().Find("[role=alert]").TextContent);
+        Assert.Contains("Could not load the products", Render<AdminProducts>().Find("[role=alert]").TextContent);
     }
 
     [Fact]
@@ -437,9 +439,9 @@ public class AdminUsersPageTests : BunitContext
         var cut = Render<AdminUsers>();
 
         Assert.Equal(4, Rows(cut).Count());
-        Assert.Contains("Активний", Row(cut, _manager).TextContent);
-        Assert.Contains("Деактивований", Row(cut, _inactive).TextContent);
-        Assert.Contains("Заблоковано до", Row(cut, _locked).TextContent);
+        Assert.Contains("Active", Row(cut, _manager).TextContent);
+        Assert.Contains("Deactivated", Row(cut, _inactive).TextContent);
+        Assert.Contains("Locked until", Row(cut, _locked).TextContent);
         Assert.Equal("PricingManager", Row(cut, _manager).QuerySelector("select")!.GetAttribute("value"));
     }
 
@@ -448,7 +450,7 @@ public class AdminUsersPageTests : BunitContext
     {
         var row = Row(Render<AdminUsers>(), _me);
 
-        Assert.Contains("це ви", row.TextContent);
+        Assert.Contains("you", row.TextContent);
         Assert.True(row.QuerySelector("select")!.HasAttribute("disabled"));
         Assert.Empty(row.QuerySelectorAll("button"));
         Assert.Equal("/account/password", row.QuerySelector("a")!.GetAttribute("href"));
@@ -473,8 +475,8 @@ public class AdminUsersPageTests : BunitContext
     }
 
     [Theory]
-    [InlineData(CreateUserOutcome.EmailTaken, "вже є")]
-    [InlineData(CreateUserOutcome.InvalidEmail, "Некоректна адреса")]
+    [InlineData(CreateUserOutcome.EmailTaken, "already exists")]
+    [InlineData(CreateUserOutcome.InvalidEmail, "Invalid email address")]
     public void AddingAUser_ExplainsWhyNot(CreateUserOutcome outcome, string message)
     {
         _admin.CreateUserAsync(Arg.Any<string>(), Arg.Any<UserRole>(), Arg.Any<CancellationToken>()).Returns(new CreateUserResult(outcome));
@@ -496,7 +498,7 @@ public class AdminUsersPageTests : BunitContext
 
         Row(cut, _manager).QuerySelector("select")!.Change(nameof(UserRole.Administrator));
 
-        cut.WaitForAssertion(() => Assert.Contains("Адміністратор", cut.Find(".banner.ok").TextContent));
+        cut.WaitForAssertion(() => Assert.Contains("Administrator", cut.Find(".banner.ok").TextContent));
         _admin.Received(1).ChangeRoleAsync(_manager.Id, UserRole.Administrator, Arg.Any<CancellationToken>());
         _admin.Received(1).GetUsersAsync(Arg.Any<CancellationToken>());
     }
@@ -509,7 +511,7 @@ public class AdminUsersPageTests : BunitContext
 
         Row(cut, _manager).QuerySelector("select")!.Change(nameof(UserRole.Administrator));
 
-        cut.WaitForAssertion(() => Assert.Contains("хоча б один активний адміністратор", cut.Find(".banner.error").TextContent));
+        cut.WaitForAssertion(() => Assert.Contains("At least one active administrator", cut.Find(".banner.error").TextContent));
     }
 
     [Fact]
@@ -517,9 +519,9 @@ public class AdminUsersPageTests : BunitContext
     {
         var cut = Render<AdminUsers>();
 
-        ClickIn(Row(cut, _manager), "Деактивувати");
-        Assert.Contains("сесії користувача завершаться", Row(cut, _manager).TextContent);
-        ClickIn(Row(cut, _manager), "Скасувати");
+        ClickIn(Row(cut, _manager), "Deactivate");
+        Assert.Contains("the user's sessions end", Row(cut, _manager).TextContent);
+        ClickIn(Row(cut, _manager), "Cancel");
 
         _admin.DidNotReceiveWithAnyArgs().SetActiveAsync(default, default, default);
         Assert.NotEmpty(Row(cut, _manager).QuerySelectorAll("button"));
@@ -531,10 +533,10 @@ public class AdminUsersPageTests : BunitContext
         _admin.SetActiveAsync(_manager.Id, false, Arg.Any<CancellationToken>()).Returns(ManageUserOutcome.Applied);
         var cut = Render<AdminUsers>();
 
-        ClickIn(Row(cut, _manager), "Деактивувати");
-        ClickIn(Row(cut, _manager), "Підтвердити");
+        ClickIn(Row(cut, _manager), "Deactivate");
+        ClickIn(Row(cut, _manager), "Confirm");
 
-        cut.WaitForAssertion(() => Assert.Contains("деактивовано", cut.Find(".banner.ok").TextContent));
+        cut.WaitForAssertion(() => Assert.Contains("deactivated", cut.Find(".banner.ok").TextContent));
         _admin.Received(1).SetActiveAsync(_manager.Id, false, Arg.Any<CancellationToken>());
     }
 
@@ -544,9 +546,9 @@ public class AdminUsersPageTests : BunitContext
         _admin.ResetPasswordAsync(_manager.Id, Arg.Any<CancellationToken>()).Returns(new ResetPasswordResult(ManageUserOutcome.Applied, "NewTemp123456789"));
         var cut = Render<AdminUsers>();
 
-        ClickIn(Row(cut, _manager), "Скинути пароль");
+        ClickIn(Row(cut, _manager), "Reset password");
         _admin.DidNotReceiveWithAnyArgs().ResetPasswordAsync(default, default);
-        ClickIn(Row(cut, _manager), "Підтвердити");
+        ClickIn(Row(cut, _manager), "Confirm");
 
         cut.WaitForAssertion(() => Assert.Contains("NewTemp123456789", cut.Find("code.secret").TextContent));
         Assert.Contains("manager@shop.ua", cut.Find(".banner.ok").TextContent);
@@ -559,10 +561,10 @@ public class AdminUsersPageTests : BunitContext
         _admin.UnlockAsync(_locked.Id, Arg.Any<CancellationToken>()).Returns(ManageUserOutcome.Applied);
         var cut = Render<AdminUsers>();
 
-        ClickIn(Row(cut, _inactive), "Активувати");
+        ClickIn(Row(cut, _inactive), "Activate");
         cut.WaitForAssertion(() => _admin.Received(1).SetActiveAsync(_inactive.Id, true, Arg.Any<CancellationToken>()));
 
-        ClickIn(Row(cut, _locked), "Розблокувати");
+        ClickIn(Row(cut, _locked), "Unlock");
         cut.WaitForAssertion(() => _admin.Received(1).UnlockAsync(_locked.Id, Arg.Any<CancellationToken>()));
     }
 
@@ -572,9 +574,9 @@ public class AdminUsersPageTests : BunitContext
         _admin.UnlockAsync(_locked.Id, Arg.Any<CancellationToken>()).Returns<ManageUserOutcome>(_ => throw new UnauthorizedAccessException());
         var cut = Render<AdminUsers>();
 
-        ClickIn(Row(cut, _locked), "Розблокувати");
+        ClickIn(Row(cut, _locked), "Unlock");
 
-        cut.WaitForAssertion(() => Assert.Contains("помилку сервера", cut.Find(".banner.error").TextContent));
+        cut.WaitForAssertion(() => Assert.Contains("server error", cut.Find(".banner.error").TextContent));
     }
 
     [Fact]
@@ -582,7 +584,7 @@ public class AdminUsersPageTests : BunitContext
     {
         _admin.GetUsersAsync(Arg.Any<CancellationToken>()).Returns<IReadOnlyList<UserListItem>>(_ => throw new InvalidOperationException("db"));
 
-        Assert.Contains("Не вдалося завантажити користувачів", Render<AdminUsers>().Find("[role=alert]").TextContent);
+        Assert.Contains("Could not load the users", Render<AdminUsers>().Find("[role=alert]").TextContent);
     }
 }
 
@@ -612,7 +614,7 @@ public class RuleHistoryInPageTests : BunitContext
         var section = Render<ProductHistory>(p => p.Add(c => c.ProductId, _product.Id)).Find("section[aria-labelledby=rules-title]");
 
         Assert.Contains("admin@shop.ua", section.TextContent);
-        Assert.Contains("Максимальна ціна: 130,00 → 140,00", section.TextContent);
+        Assert.Contains("Maximum price: 130.00 → 140.00", section.TextContent);
         Assert.Empty(section.QuerySelectorAll("button"));
     }
 
@@ -621,6 +623,6 @@ public class RuleHistoryInPageTests : BunitContext
     {
         _dashboard.GetRuleChangesAsync(_product.Id, Arg.Any<CancellationToken>()).Returns(Array.Empty<ProductRuleChangeItem>());
 
-        Assert.Contains("ще не змінювалися", Render<ProductHistory>(p => p.Add(c => c.ProductId, _product.Id)).Markup);
+        Assert.Contains("have not been changed yet", Render<ProductHistory>(p => p.Add(c => c.ProductId, _product.Id)).Markup);
     }
 }

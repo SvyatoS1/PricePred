@@ -52,7 +52,7 @@ dotnet run --project src/Web -- --reset-password admin@pricepred.local   # print
 docker compose run --rm app --reset-password admin@pricepred.local       # the same in Docker
 ```
 
-### Dashboard (Blazor Server, Ukrainian UI)
+### Dashboard (Blazor Server, English UI)
 
 Open `http://localhost:5000/` (or `:8080` in Docker) and sign in with a seeded user. The review queue lists recommendations
 awaiting a decision (current / recommended price, change, status, and a badge when the pricing policy limited the model).
@@ -135,7 +135,7 @@ cannot be removed, even if two administrators act at the same moment.
   changing their role or resetting their password ends their sessions right away, not when the 8-hour cookie expires.
 - A price decision re-checks the product's price and rules version under a row lock, so a rule change or price import between the
   guardrail check and the save refuses the decision (`409`) instead of letting it through on outdated rules.
-- Times are shown in Ukrainian time (`Europe/Kyiv`) regardless of the server's zone (falls back to the server zone if the
+- Times are shown in the managers' time zone (`Europe/Kyiv`) regardless of the server's zone (falls back to the server zone if the
   container has no tz data).
 
 The recurring job `daily-price-recalculation` runs at 03:00 UTC (`Pricing:RecalculationHourUtc`). In Docker the model

@@ -424,7 +424,7 @@ public class AdministrationApiTests(DatabaseFixture db) : IAsyncLifetime
         {
             var refused = await manager.GetAsync(page);
             Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
-            Assert.Contains("Недостатньо прав", await refused.Content.ReadAsStringAsync());
+            Assert.Contains("Access denied", await refused.Content.ReadAsStringAsync());
         }
         Assert.Empty(await (await manager.GetAsync("/api/admin/users")).Content.ReadAsStringAsync());
     }
@@ -704,9 +704,9 @@ public partial class AdministrationPageTests(DatabaseFixture db) : IAsyncLifetim
         var users = await admin.GetStringAsync("/admin/users");
 
         Assert.Contains("Кросівки Test", products);
-        Assert.Contains("Виберіть товар у списку", products);
+        Assert.Contains("Select a product in the list", products);
         Assert.Contains("manager@test.local", users);
-        Assert.Contains("це ви", users);
+        Assert.Contains(">you</span>", users);
     }
 
     [RequiresDockerFact]
@@ -741,12 +741,12 @@ public partial class AdministrationPageTests(DatabaseFixture db) : IAsyncLifetim
         var response = await SubmitPasswordFormAsync(client, Password, "a-brand-new-password", "a-brand-new-password");
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.Contains("Пароль змінено.", await client.GetStringAsync(response.Headers.Location!.OriginalString));
+        Assert.Contains("Password changed.", await client.GetStringAsync(response.Headers.Location!.OriginalString));
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/dynamics/status")).StatusCode);   // the fresh cookie works
     }
 
     [RequiresDockerFact]
-    public async Task ThePasswordPage_ExplainsMistakes_InUkrainian()
+    public async Task ThePasswordPage_ExplainsMistakes()
     {
         using var client = await SignedInAsync("manager@test.local");
 
@@ -754,8 +754,8 @@ public partial class AdministrationPageTests(DatabaseFixture db) : IAsyncLifetim
         var mismatch = await (await SubmitPasswordFormAsync(client, Password, "a-brand-new-password", "something-different")).Content.ReadAsStringAsync();
         var weak = await (await SubmitPasswordFormAsync(client, Password, "short", "short")).Content.ReadAsStringAsync();
 
-        Assert.Contains("Поточний пароль неправильний.", wrong);
-        Assert.Contains("Паролі не збігаються.", mismatch);
-        Assert.Contains("щонайменше 12 символів", weak);
+        Assert.Contains("The current password is incorrect.", wrong);
+        Assert.Contains("The passwords do not match.", mismatch);
+        Assert.Contains("at least 12 characters", weak);
     }
 }

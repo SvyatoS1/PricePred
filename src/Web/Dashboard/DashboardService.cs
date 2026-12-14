@@ -43,7 +43,7 @@ internal sealed class DashboardService(IServiceScopeFactory scopes, Authenticati
         return result.Outcome switch
         {
             ConfirmOutcome.Confirmed => new ActionResult(ActionKind.Success, NewPrice: result.NewPrice, DynamicsPushQueued: result.DynamicsPushQueued),
-            ConfirmOutcome.NotFound => new ActionResult(ActionKind.NotFound, "Для цього товару немає рекомендації, що очікує перегляду."),
+            ConfirmOutcome.NotFound => new ActionResult(ActionKind.NotFound, "There is no recommendation awaiting review for this product."),
             _ => new ActionResult(ActionKind.Stale, StaleMessage(result.Reason)),
         };
     }
@@ -58,12 +58,12 @@ internal sealed class DashboardService(IServiceScopeFactory scopes, Authenticati
         return result.Outcome switch
         {
             OverrideOutcome.Applied => new ActionResult(ActionKind.Success, NewPrice: result.NewPrice, DynamicsPushQueued: result.DynamicsPushQueued),
-            OverrideOutcome.NotFound => new ActionResult(ActionKind.NotFound, "Для цього товару немає рекомендації, що очікує перегляду."),
+            OverrideOutcome.NotFound => new ActionResult(ActionKind.NotFound, "There is no recommendation awaiting review for this product."),
             OverrideOutcome.Conflict => new ActionResult(ActionKind.Stale, StaleMessage(result.Reason)),
             _ => new ActionResult(ActionKind.Invalid,
                 result.LowerBound is { } lo && result.UpperBound is { } hi
-                    ? $"Ціна не відповідає правилам товару. Дозволений діапазон: від {Uk.Price(lo)} до {Uk.Price(hi)}."
-                    : "Ціна не відповідає правилам товару.",
+                    ? $"The price does not meet the product's rules. Allowed range: {Ui.Price(lo)} to {Ui.Price(hi)}."
+                    : "The price does not meet the product's rules.",
                 LowerBound: result.LowerBound, UpperBound: result.UpperBound),
         };
     }
@@ -105,21 +105,21 @@ internal sealed class DashboardService(IServiceScopeFactory scopes, Authenticati
         return await InScopeAsync(sp => sp.GetRequiredService<RetryFailedPushesUseCase>().ExecuteAsync(ct));
     }
 
-    private static readonly ActionResult Denied = new(ActionKind.NotFound, "Потрібно увійти в систему.");
+    private static readonly ActionResult Denied = new(ActionKind.NotFound, "You need to sign in.");
 
     internal static string StaleMessage(string? reason) => reason switch
     {
         ConfirmRecommendationUseCase.ConcurrentRulesChangeReason =>
-            "Адміністратор щойно змінив правила цього товару, поки зберігалося рішення. Нічого не змінено — оновіть дані та вирішіть ще раз.",
+            "An administrator changed this product's rules while the decision was being saved. Nothing was changed: reload the data and decide again.",
         ConfirmRecommendationUseCase.ConcurrentPriceChangeReason =>
-            "Ціну товару щойно змінено (наприклад, імпортом цін з ERP), поки зберігалося рішення. Нічого не змінено — оновіть дані та вирішіть ще раз.",
+            "The product's price changed while the decision was being saved (for example, by an ERP price import). Nothing was changed: reload the data and decide again.",
         ConfirmRecommendationUseCase.PriceChangedReason =>
-            "Ціну товару змінено після розрахунку рекомендації, і рекомендована ціна вже не вкладається в правила навколо нової ціни. Дочекайтеся нового перерахунку.",
+            "The product's price changed after the recommendation was calculated, and the recommended price no longer fits the rules around the new price. Wait for the next recalculation.",
         ConfirmRecommendationUseCase.RulesConflictReason =>
-            "Правила товару суперечать одне одному (маржа, максимальна зміна, діапазон цін). Виправте налаштування товару.",
+            "The product's rules contradict each other (margin, maximum change, price range). Fix the product's settings.",
         ConfirmRecommendationUseCase.GuardrailsReason =>
-            "Рекомендована ціна більше не відповідає правилам товару (дані товару змінилися). Дочекайтеся нового перерахунку.",
-        _ => "Рекомендацію замінено новим перерахунком. Оновіть сторінку та повторіть дію.",
+            "The recommended price no longer meets the product's rules (the product data changed). Wait for the next recalculation.",
+        _ => "The recommendation was replaced by a new recalculation. Reload the page and try again.",
     };
 
     private async Task<Guid?> CurrentUserIdAsync()

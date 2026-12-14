@@ -8,27 +8,31 @@ namespace PricePred.Web.Dashboard;
 /// </summary>
 public static class PriceInput
 {
-    /// <returns>An error message in Ukrainian, or null when <paramref name="text"/> is a valid price inside [lower, upper].</returns>
+    /// <returns>An error message for the user, or null when <paramref name="text"/> is a valid price inside [lower, upper].</returns>
     public static string? Validate(string? text, decimal lower, decimal upper, out decimal price)
     {
         price = 0m;
-        if (string.IsNullOrWhiteSpace(text)) return "Введіть ціну.";
+        if (string.IsNullOrWhiteSpace(text)) return "Enter a price.";
 
-        if (!TryParseNumber(text, out price)) return "Ціна має бути числом, наприклад 99,90.";
+        if (!TryParseNumber(text, out price)) return "The price must be a number, for example 99.90.";
 
-        if (price <= 0m) return "Ціна має бути більшою за нуль.";
-        if (decimal.Round(price, 2) != price) return "Вкажіть не більше двох знаків після коми.";
+        if (price <= 0m) return "The price must be greater than zero.";
+        if (decimal.Round(price, 2) != price) return "Use at most two decimal places.";
         if (price < lower || price > upper)
-            return $"Дозволений діапазон: від {Uk.Price(lower)} до {Uk.Price(upper)}.";
+            return $"Allowed range: {Ui.Price(lower)} to {Ui.Price(upper)}.";
         return null;
     }
 
-    /// <summary>Reads a number the way people type it here: comma or dot, spaces as thousands separators.</summary>
+    /// <summary>
+    /// Reads a number the way people type it: "1234.5", "1,234.50", "1 234.50", or with a decimal comma ("1234,5").
+    /// With both a dot and a comma the comma groups thousands; a comma alone is a decimal comma. Spaces are ignored.
+    /// </summary>
     public static bool TryParseNumber(string? text, out decimal value)
     {
         value = 0m;
         if (string.IsNullOrWhiteSpace(text)) return false;
-        var normalized = text.Trim().Replace(',', '.').Replace(" ", "", StringComparison.Ordinal).Replace("\u00A0", "", StringComparison.Ordinal);
+        var normalized = text.Trim().Replace(" ", "", StringComparison.Ordinal).Replace("\u00A0", "", StringComparison.Ordinal);
+        normalized = normalized.Contains('.') ? normalized.Replace(",", "", StringComparison.Ordinal) : normalized.Replace(',', '.');
         return decimal.TryParse(normalized, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out value);
     }
 }

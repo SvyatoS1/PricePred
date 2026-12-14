@@ -5,9 +5,9 @@
 @inject RecalculationEvents Events
 @inject PersistentComponentState ApplicationState
 
-<PageTitle>Рекомендації щодо цін</PageTitle>
+<PageTitle>Price recommendations</PageTitle>
 
-<h1>Рекомендації щодо цін</h1>
+<h1>Price recommendations</h1>
 
 <SyncStatusBar Version="_syncVersion" />
 
@@ -18,13 +18,13 @@
 
 <form class="filters" @onsubmit="ApplyAsync" @onsubmit:preventDefault>
     <div class="field">
-        <label for="search">Пошук за назвою</label>
+        <label for="search">Search by name</label>
         <input id="search" class="input" type="search" autocomplete="off" @bind="_search" @bind:event="onchange" />
     </div>
     <div class="field">
-        <label for="category">Категорія</label>
+        <label for="category">Category</label>
         <select id="category" class="input" @bind="_category" @bind:after="ApplyAsync">
-            <option value="">Усі категорії</option>
+            <option value="">All categories</option>
             @foreach (var c in _categories)
             {
                 <option value="@c">@c</option>
@@ -32,24 +32,24 @@
         </select>
     </div>
     <div class="field">
-        <label for="sort">Сортування</label>
+        <label for="sort">Sort by</label>
         <select id="sort" class="input" @bind="_sort" @bind:after="ApplyAsync">
-            <option value="@PendingSort.LargestChange">Найбільша зміна ціни</option>
-            <option value="@PendingSort.Name">За назвою</option>
-            <option value="@PendingSort.Newest">Спочатку нові</option>
+            <option value="@PendingSort.LargestChange">Largest price change</option>
+            <option value="@PendingSort.Name">Name</option>
+            <option value="@PendingSort.Newest">Newest first</option>
         </select>
     </div>
-    <label class="check"><input type="checkbox" @bind="_bindingOnly" @bind:after="ApplyAsync" /> Лише ті, що обмежені політикою цін</label>
-    <button type="submit" class="btn">Застосувати</button>
+    <label class="check"><input type="checkbox" @bind="_bindingOnly" @bind:after="ApplyAsync" /> Only those limited by the pricing policy</label>
+    <button type="submit" class="btn">Apply</button>
 </form>
 
 <div class="split">
-    <section class="list" aria-label="Список рекомендацій">
+    <section class="list" aria-label="Recommendation list">
         @if (_loadError is not null)
         {
             <p class="banner error" role="alert"><span class="banner-icon" aria-hidden="true">✕</span>@_loadError</p>
         }
-        <p class="count" aria-live="polite">@(_loading ? "Завантаження…" : $"Знайдено: {_page?.Total ?? 0}")</p>
+        <p class="count" aria-live="polite">@(_loading ? "Loading…" : $"Found: {_page?.Total ?? 0}")</p>
 
         @if (_page is { Items.Count: > 0 })
         {
@@ -57,11 +57,11 @@
                 <table class="data selectable">
                     <thead>
                         <tr>
-                            <th>Товар</th>
-                            <th class="num">Поточна ціна</th>
-                            <th class="num">Рекомендована</th>
-                            <th class="num">Зміна</th>
-                            <th>Статус</th>
+                            <th>Product</th>
+                            <th class="num">Current price</th>
+                            <th class="num">Recommended</th>
+                            <th class="num">Change</th>
+                            <th>Status</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -73,15 +73,15 @@
                                             aria-pressed="@(item.ProductId == _selected ? "true" : "false")">@item.ProductName</button>
                                     <div class="muted small">@item.Category</div>
                                 </td>
-                                <td class="num">@Uk.Price(item.CurrentPrice)</td>
-                                <td class="num strong">@Uk.Price(item.RecommendedPrice)</td>
-                                <td class="num">@Uk.Percent(item.ChangeFraction)</td>
+                                <td class="num">@Ui.Price(item.CurrentPrice)</td>
+                                <td class="num strong">@Ui.Price(item.RecommendedPrice)</td>
+                                <td class="num">@Ui.Percent(item.ChangeFraction)</td>
                                 <td class="status-cell">
                                     <StatusBadge Status="item.Status" />
                                     @if (item.ConstraintBound is { } bound)
                                     {
-                                        <span class="badge limit" title="@Uk.BindingMessage(bound)">
-                                            @Uk.BindingLabel(bound)
+                                        <span class="badge limit" title="@Ui.BindingMessage(bound)">
+                                            @Ui.BindingLabel(bound)
                                         </span>
                                     }
                                 </td>
@@ -93,28 +93,28 @@
         }
         else if (!_loading && _loadError is null)
         {
-            <p class="muted">Немає рекомендацій, що очікують перегляду.</p>
+            <p class="muted">No recommendations awaiting review.</p>
         }
 
         @if (_page is { Total: > 0 })
         {
             @* Rendered independently of the rows: after the last row of a page is decided the page can be empty while pages remain. *@
-            <nav class="pager" aria-label="Сторінки">
-                <button type="button" class="btn" @onclick="() => GoToAsync(_pageNumber - 1)" disabled="@(_pageNumber <= 1)">‹ Назад</button>
-                <span>Сторінка @_page.Page з @Math.Max(_page.TotalPages, 1)</span>
-                <button type="button" class="btn" @onclick="() => GoToAsync(_pageNumber + 1)" disabled="@(_pageNumber >= _page.TotalPages)">Далі ›</button>
+            <nav class="pager" aria-label="Pages">
+                <button type="button" class="btn" @onclick="() => GoToAsync(_pageNumber - 1)" disabled="@(_pageNumber <= 1)">‹ Previous</button>
+                <span>Page @_page.Page of @Math.Max(_page.TotalPages, 1)</span>
+                <button type="button" class="btn" @onclick="() => GoToAsync(_pageNumber + 1)" disabled="@(_pageNumber >= _page.TotalPages)">Next ›</button>
             </nav>
         }
     </section>
 
-    <aside class="side" aria-label="Деталі рекомендації">
+    <aside class="side" aria-label="Recommendation details">
         @if (_selected is { } productId)
         {
             <RecommendationDetail @key="productId" ProductId="productId" Version="_version" OnDecided="RefreshAfterDecisionAsync" />
         }
         else
         {
-            <p class="muted">Виберіть товар у списку, щоб побачити пояснення рекомендації та підтвердити або змінити ціну.</p>
+            <p class="muted">Select a product in the list to see the explanation of its recommendation and confirm or change the price.</p>
         }
     </aside>
 </div>
@@ -183,7 +183,7 @@
         }
         catch (Exception)
         {
-            _loadError = "Не вдалося завантажити рекомендації. Спробуйте оновити сторінку.";
+            _loadError = "Could not load the recommendations. Try reloading the page.";
         }
         finally
         {
@@ -214,7 +214,7 @@
     /// <summary>A recalculation finished: refresh the queue (and the open detail) without a page reload.</summary>
     private Task OnRecalculatedAsync(int count) => InvokeAsync(async () =>
     {
-        _liveNotice = $"Перерахунок завершено: оновлено рекомендацій — {count}. Список оновлено.";
+        _liveNotice = $"Recalculation finished: {count} recommendations updated. The list was refreshed.";
         _version++;
         _syncVersion++;   // the nightly run imports prices from the ERP first
         await LoadAsync();

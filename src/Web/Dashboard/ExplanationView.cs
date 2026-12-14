@@ -28,7 +28,7 @@ public sealed record ExplanationView(IReadOnlyList<ShapBar> Shap, ConstraintInfo
             if (doc.RootElement.TryGetProperty("shap", out var shap) && shap.ValueKind == JsonValueKind.Object)
             {
                 foreach (var p in shap.EnumerateObject().Where(p => p.Value.ValueKind == JsonValueKind.Number))
-                    bars.Add(new ShapBar(p.Name, Uk.Feature(p.Name), p.Value.GetDouble()));
+                    bars.Add(new ShapBar(p.Name, Ui.Feature(p.Name), p.Value.GetDouble()));
             }
 
             return new ExplanationView(bars.OrderByDescending(b => Math.Abs(b.Value)).ToList(), ParseConstraint(doc.RootElement));

@@ -425,4 +425,4 @@ end-to-end (with the mock Dynamics client) before starting the next:
   source.
 - AI Builder, Canvas Apps, or any low-code Power Platform component as a
   replacement for custom code.
-- Multi-tenant support, i18n beyond Ukrainian UI strings, mobile apps.
+- Multi-tenant support, i18n (the UI is English only; it was Ukrainian until 2026-12-14, owner decision), mobile apps.

@@ -42,9 +42,9 @@ public class SyncStatusBarTests : BunitContext
 
         var text = Bar().Find("section.sync").TextContent;
 
-        Assert.Contains("ERP (імітація)", text);
-        Assert.Contains("Ціни отримано: 25.10.2026 10:30", text);
-        Assert.Contains("Усі ухвалені ціни передано", text);
+        Assert.Contains("ERP (simulated)", text);
+        Assert.Contains("Prices read: 25 Oct 2026 10:30", text);
+        Assert.Contains("All decided prices delivered", text);
         Assert.Empty(Bar().FindAll(".banner"));
     }
 
@@ -53,7 +53,7 @@ public class SyncStatusBarTests : BunitContext
     {
         Status(Run(true, Later), Later, PricePushSummary.Empty, mock: false);
 
-        Assert.DoesNotContain("імітація", Bar().Markup);
+        Assert.DoesNotContain("simulated", Bar().Markup);
     }
 
     [Fact]
@@ -63,8 +63,8 @@ public class SyncStatusBarTests : BunitContext
 
         var banner = Bar().Find(".banner.warn").TextContent;
 
-        Assert.Contains("Не вдалося отримати ціни з ERP (25.10.2026 10:30)", banner);
-        Assert.Contains("останніми відомими цінами, отриманими 25.10.2026 09:30", banner);
+        Assert.Contains("Could not read prices from ERP (25 Oct 2026 10:30)", banner);
+        Assert.Contains("last known prices, read 25 Oct 2026 09:30", banner);
         Assert.Contains("Retail Server timed out.", banner);
     }
 
@@ -79,8 +79,8 @@ public class SyncStatusBarTests : BunitContext
 
         var banner = Bar().Find(".banner.warn").TextContent;
 
-        Assert.Contains("Ціни з Odoo, що порушували правила товару, скориговано: 2", banner);
-        Assert.Contains("передаються назад у Odoo", banner);
+        Assert.Contains("Prices from Odoo that broke the product rules and were corrected: 2", banner);
+        Assert.Contains("being sent back to Odoo", banner);
         Assert.Contains("sku-1: ERP 130.00 -> 110.00", banner);
     }
 
@@ -89,7 +89,7 @@ public class SyncStatusBarTests : BunitContext
     {
         Status(null, null, PricePushSummary.Empty);
 
-        Assert.Contains("Ціни ще не отримувалися", Bar().Markup);
+        Assert.Contains("No prices read yet", Bar().Markup);
     }
 
     [Fact]
@@ -99,8 +99,8 @@ public class SyncStatusBarTests : BunitContext
 
         var cut = Bar();
 
-        Assert.Contains("Очікують передачі в ERP: 3", cut.Markup);
-        Assert.Contains("повторні спроби відбуваються автоматично", cut.Find(".banner.warn").TextContent);
+        Assert.Contains("Waiting to be sent to ERP: 3", cut.Markup);
+        Assert.Contains("retries happen automatically", cut.Find(".banner.warn").TextContent);
         Assert.Empty(cut.FindAll(".banner.error"));
     }
 
@@ -112,13 +112,13 @@ public class SyncStatusBarTests : BunitContext
         var cut = Bar();
 
         var alert = cut.Find(".banner.error[role=alert]");
-        Assert.Contains("Не вдалося передати в ERP цін: 2", alert.TextContent);
+        Assert.Contains("Prices that could not be sent to ERP: 2", alert.TextContent);
         Assert.Contains("Unknown product 68719489871", alert.TextContent);
 
         Status(Run(true, Later), Later, new PricePushSummary(2, 0, Earlier, null));
         cut.Find(".banner.error button").Click();
 
-        cut.WaitForAssertion(() => Assert.Contains("знову поставлено в чергу на передачу: 2", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("queued for delivery again: 2", cut.Markup));
         _dashboard.Received(1).RetryFailedPushesAsync(Arg.Any<CancellationToken>());
         Assert.Empty(cut.FindAll(".banner.error"));   // reloaded: now they are pending again
     }
@@ -128,7 +128,7 @@ public class SyncStatusBarTests : BunitContext
     {
         _dashboard.GetSyncStatusAsync(Arg.Any<CancellationToken>()).Returns<SyncStatusView>(_ => throw new InvalidOperationException("db down"));
 
-        Assert.Contains("Стан синхронізації зараз недоступний", Bar().Markup);
+        Assert.Contains("Sync status is unavailable right now", Bar().Markup);
     }
 
     [Fact]
@@ -136,7 +136,7 @@ public class SyncStatusBarTests : BunitContext
     {
         _dashboard.GetSyncStatusAsync(Arg.Any<CancellationToken>()).Returns((SyncStatusView)null!);
 
-        Assert.Contains("Стан синхронізації зараз недоступний", Bar().Markup);
+        Assert.Contains("Sync status is unavailable right now", Bar().Markup);
     }
 
     [Fact]
@@ -159,7 +159,7 @@ public class SyncStatusBarTests : BunitContext
 
         Status(Run(true, Later), Later, PricePushSummary.Empty);   // delivered meanwhile
 
-        cut.WaitForAssertion(() => Assert.Contains("Усі ухвалені ціни передано", cut.Markup), TimeSpan.FromSeconds(5));
+        cut.WaitForAssertion(() => Assert.Contains("All decided prices delivered", cut.Markup), TimeSpan.FromSeconds(5));
     }
 
     [Fact]
@@ -175,8 +175,8 @@ public class SyncStatusBarTests : BunitContext
         cut.Render(p => p.Add(c => c.Version, 2));   // a decision: the newer load answers first ("1 waiting")
         cut.InvokeAsync(() => slowFirst.SetResult(new SyncStatusView(true, new DynamicsSyncStatus(Run(true, Earlier), Earlier, PricePushSummary.Empty))));
 
-        cut.WaitForAssertion(() => Assert.Contains("Очікують передачі в ERP: 1", cut.Markup));
-        Assert.DoesNotContain("Усі ухвалені ціни передано", cut.Markup);
+        cut.WaitForAssertion(() => Assert.Contains("Waiting to be sent to ERP: 1", cut.Markup));
+        Assert.DoesNotContain("All decided prices delivered", cut.Markup);
     }
 
     [Fact]
@@ -189,7 +189,7 @@ public class SyncStatusBarTests : BunitContext
 
         var cut = Render<SyncStatusBar>(p => p.Add(c => c.PollInterval, TimeSpan.FromMilliseconds(20)));
 
-        cut.WaitForAssertion(() => Assert.Contains("Ціни отримано", cut.Markup), TimeSpan.FromSeconds(5));
+        cut.WaitForAssertion(() => Assert.Contains("Prices read", cut.Markup), TimeSpan.FromSeconds(5));
     }
 
     [Fact]
@@ -202,7 +202,7 @@ public class SyncStatusBarTests : BunitContext
 
         var second = Bar();
 
-        Assert.Contains("Ціни отримано", second.Markup);
+        Assert.Contains("Prices read", second.Markup);
         _dashboard.DidNotReceiveWithAnyArgs().GetSyncStatusAsync(default);
     }
 }
@@ -247,10 +247,10 @@ public class SyncInPagesTests : BunitContext
 
         Assert.Contains("68719489871", section.TextContent);
         Assert.Equal(3, rows.Length);
-        Assert.Contains("Помилка передачі", rows[0].TextContent);
+        Assert.Contains("Delivery failed", rows[0].TextContent);
         Assert.Contains("Unknown product", rows[0].TextContent);
-        Assert.Contains("Передано", rows[1].TextContent);
-        Assert.Contains("Замінено новішою ціною", rows[2].TextContent);
+        Assert.Contains("Delivered", rows[1].TextContent);
+        Assert.Contains("Replaced by a newer price", rows[2].TextContent);
     }
 
     [Fact]
@@ -260,7 +260,7 @@ public class SyncInPagesTests : BunitContext
 
         var cut = Render<ProductHistory>(p => p.Add(c => c.ProductId, _product.Id));
 
-        Assert.Contains("не пов'язаний з ERP", cut.Find("section[aria-labelledby=sync-title]").TextContent);
+        Assert.Contains("not linked to the ERP", cut.Find("section[aria-labelledby=sync-title]").TextContent);
     }
 
     [Fact]
@@ -282,16 +282,16 @@ public class SyncInPagesTests : BunitContext
 
         cut.Find("button.primary").Click();
 
-        cut.WaitForAssertion(() => Assert.Contains("Її буде передано в ERP.", cut.Find(".banner.ok").TextContent));
+        cut.WaitForAssertion(() => Assert.Contains("It will be sent to the ERP.", cut.Find(".banner.ok").TextContent));
     }
 }
 
 public class SyncTextTests
 {
     [Fact]
-    public void EveryPushStatus_HasItsOwnUkrainianName()
+    public void EveryPushStatus_HasItsOwnName()
     {
-        var names = Enum.GetValues<PricePushStatus>().Select(Uk.PushStatus).ToList();
+        var names = Enum.GetValues<PricePushStatus>().Select(Ui.PushStatus).ToList();
 
         Assert.Equal(names.Count, names.Distinct().Count());
         Assert.DoesNotContain(names, n => Enum.GetNames<PricePushStatus>().Contains(n));   // none falls back to the raw enum name
@@ -300,7 +300,7 @@ public class SyncTextTests
     [Fact]
     public void PriceChangesFromDynamics_AreLabelledAsSuch()
     {
-        Assert.Equal("ERP", Uk.Source(AuditSource.Dynamics));
+        Assert.Equal("ERP", Ui.Source(AuditSource.Dynamics));
     }
 
     [Fact]
@@ -308,7 +308,7 @@ public class SyncTextTests
     {
         var text = DashboardService.StaleMessage(ConfirmRecommendationUseCase.ConcurrentPriceChangeReason);
 
-        Assert.Contains("імпортом цін з ERP", text);
+        Assert.Contains("by an ERP price import", text);
         Assert.NotEqual(DashboardService.StaleMessage(ConfirmRecommendationUseCase.SupersededReason), text);
     }
 }
