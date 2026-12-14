@@ -9,6 +9,7 @@ import pandas as pd
 from faker import Faker
 
 from . import config
+from .product_names import catalog_names
 
 
 def competitor_names(seed: int = config.SEED, n: int = config.N_COMPETITORS) -> list[str]:
@@ -91,7 +92,8 @@ def generate_product_catalog(panel: pd.DataFrame, rng: np.random.Generator) -> p
     return pd.DataFrame(
         {
             "external_id": current.index,
-            "name": "Product " + current.index.str[:8],
+            # Olist has no product names: readable invented ones, derived from the id (no RNG draws, so costs are unchanged)
+            "name": current.index.map(catalog_names(zip(current.index, latest["category"], current))),
             "category": latest["category"],
             "cost": cost,
             "min_price": min_price,

@@ -45,6 +45,12 @@ curl -Method Post http://localhost:5000/dev/recalculate   # Development only, no
 `--seed` also creates `admin@pricepred.local` and `manager@pricepred.local`. The password comes from
 `PRICEPRED_SEED_PASSWORD`; if unset, a random one is generated and printed once.
 
+Olist has no product names, so the training pipeline invents readable ones (`pricepred_ml/product_names.py`: a fictional
+brand, a kind of product that suits the price within its category, and a variant; stable per product, unique in the catalog).
+A database or Odoo seeded earlier, when products were called "Product 7c68e729", gets the names with
+`python docker/apply_product_names.py` (placeholders only; `--force` replaces every name; `--skip-odoo` leaves Odoo alone).
+Only names change: prices, rules and history are untouched.
+
 Forgot a password? Administrators reset other users' passwords in the app. For your own, when you can no longer sign in:
 
 ```powershell
