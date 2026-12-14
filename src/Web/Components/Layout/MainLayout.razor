@@ -1,0 +1,35 @@
+@inherits LayoutComponentBase
+
+@* data-enhance-nav: pages rendered statically (password change, error) must do a full load to reach the interactive ones. *@
+<div class="app" data-enhance-nav="false">
+    <a class="skip" href="#content">Перейти до вмісту</a>
+    <header class="topbar">
+        <a class="brand" href="/">Система динамічного ціноутворення</a>
+        <AuthorizeView>
+            <Authorized>
+                <nav class="mainnav" aria-label="Розділи">
+                    <NavLink href="/" Match="NavLinkMatch.All">Рекомендації</NavLink>
+                    @if (context.User.IsInRole("Administrator"))
+                    {
+                        <NavLink href="/admin/products">Товари</NavLink>
+                        <NavLink href="/admin/users">Користувачі</NavLink>
+                        @* target: /hangfire is not a Blazor page, so the router must not try to render it *@
+                        <a href="/hangfire" target="_top">Фонові завдання</a>
+                    }
+                </nav>
+                <div class="user">
+                    <span class="muted">@context.User.Identity?.Name</span>
+                    @* target: a statically rendered page; the interactive router must not try to render it *@
+                    <a class="btn link" href="/account/password" target="_top">Змінити пароль</a>
+                    <form method="post" action="/auth/logout">
+                        <AntiforgeryToken />
+                        <button type="submit" class="btn link">Вийти</button>
+                    </form>
+                </div>
+            </Authorized>
+        </AuthorizeView>
+    </header>
+    <main id="content">
+        @Body
+    </main>
+</div>

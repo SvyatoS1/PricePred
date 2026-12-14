@@ -1,0 +1,87 @@
+{
+  "train_mean_baseline": {
+    "mae": 2.560217978055237,
+    "rmse": 5.3796305039132015,
+    "mape_pct_nonzero": 69.18146200116722,
+    "wape_pct": 86.76154950118628,
+    "r2": -0.014739071510060597,
+    "n": 9342,
+    "n_nonzero": 6930
+  },
+  "naive_trailing_3_month_mean": {
+    "mae": 2.325866546619182,
+    "rmse": 4.658615354496697,
+    "mape_pct_nonzero": 82.18832051952731,
+    "wape_pct": 78.81976739767258,
+    "r2": 0.23903760526791906,
+    "n": 9342,
+    "n_nonzero": 6930
+  },
+  "random_forest": {
+    "mae": 2.384613699862892,
+    "rmse": 4.58600230185433,
+    "mape_pct_nonzero": 74.64227654748093,
+    "wape_pct": 80.81061118046627,
+    "r2": 0.26257471525197484,
+    "n": 9342,
+    "n_nonzero": 6930
+  },
+  "tabpfn_v2": {
+    "mae": 2.289415400638931,
+    "rmse": 4.672362081799503,
+    "mape_pct_nonzero": 59.648455378510235,
+    "wape_pct": 77.58449839579531,
+    "r2": 0.23454005584347626,
+    "n": 9342,
+    "n_nonzero": 6930
+  },
+  "blend_rf_tabpfn_50_50": {
+    "mae": 2.301844741787803,
+    "rmse": 4.5599345531612725,
+    "mape_pct_nonzero": 65.41349258160206,
+    "wape_pct": 78.00570819378844,
+    "r2": 0.270934232764673,
+    "n": 9342,
+    "n_nonzero": 6930
+  },
+  "paired_bootstrap_tabpfn_minus_rf": {
+    "d_mae_ci95": [
+      -0.12526242823490744,
+      -0.06252076026923471
+    ],
+    "d_rmse_ci95": [
+      -0.035298936325173356,
+      0.2031109272397779
+    ]
+  },
+  "shap": {
+    "rows_explained": 30,
+    "background": 20,
+    "seconds_kernel_tabpfn": 1001.7513189315796,
+    "seconds_tree_rf": 0.9778647422790527,
+    "mean_abs_shap_tabpfn_kernel": {
+      "price": 0.010430204109999936,
+      "competitor_price": 0.006936719549396622,
+      "seasonality": 0.17633085612072116,
+      "stock_level": 2.8457674680406186,
+      "category_encoded": 0.057063638281764785
+    },
+    "mean_abs_shap_rf_tree": {
+      "price": 0.1491248754520301,
+      "competitor_price": 0.13823458407666284,
+      "seasonality": 0.3666059702927271,
+      "stock_level": 2.5058541523374127,
+      "category_encoded": 0.22197727261924752
+    },
+    "mean_abs_shap_rf_kernel": {
+      "price": 0.18772676539002545,
+      "competitor_price": 0.15614810790163222,
+      "seasonality": 0.36560469866743145,
+      "stock_level": 2.4563548000705904,
+      "category_encoded": 0.20151491708647623
+    },
+    "rf_tree_vs_rf_kernel_mean_row_spearman": 0.8499999999999998,
+    "tabpfn_kernel_vs_rf_tree_mean_row_spearman": 0.6366666666666666,
+    "tabpfn_kernel_vs_rf_tree_importance_spearman": 0.9999999999999999
+  }
+}

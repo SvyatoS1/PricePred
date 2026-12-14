@@ -1,0 +1,574 @@
+{
+  "model_version": "rf-v4-8c67e80e",
+  "feature_schema_version": 4,
+  "feature_names": [
+    "price",
+    "competitor_price",
+    "seasonality",
+    "stock_level",
+    "category_encoded",
+    "historical_avg_price",
+    "historical_avg_demand",
+    "demand_lag1",
+    "demand_lag2",
+    "demand_lag3",
+    "demand_mean6",
+    "months_since_first_sale",
+    "active_share3",
+    "demand_last_7_days"
+  ],
+  "onnx_input_name": "float_input",
+  "target": "units sold per product per calendar month",
+  "trained_at": "2026-11-11T17:00:07+00:00",
+  "split": {
+    "type": "temporal",
+    "train_fraction": 0.7,
+    "test_starts": "2018-01-01",
+    "n_train": 9778,
+    "n_test": 9342
+  },
+  "seasonality_by_month": {
+    "1": 1.0920574416829525,
+    "2": 0.9715145242014277,
+    "3": 1.1236305309833101,
+    "4": 0.8472592626265569,
+    "5": 1.0189048098870426,
+    "6": 0.9362496781717803,
+    "7": 1.0224075113010924,
+    "8": 0.9377147726543582,
+    "9": 0.865295538575716,
+    "10": 0.9125820610096319,
+    "11": 1.2952511037834453,
+    "12": 0.9771327651226861
+  },
+  "metrics": {
+    "random_forest": {
+      "mae": 2.1531578165933696,
+      "rmse": 4.241507588088455,
+      "mape_pct_nonzero": 66.44865768909125,
+      "wape_pct": 72.9669544114893,
+      "r2": 0.36920246958130554,
+      "n": 9342,
+      "n_nonzero": 6930
+    },
+    "baseline_train_mean": {
+      "mae": 2.560217978055237,
+      "rmse": 5.3796305039132015,
+      "mape_pct_nonzero": 69.18146200116722,
+      "wape_pct": 86.76154950118628,
+      "r2": -0.014739071510060597,
+      "n": 9342,
+      "n_nonzero": 6930
+    }
+  },
+  "price_response": {
+    "products": 1650,
+    "optimum_at_upper_edge_pct": 98.84848484848486,
+    "optimum_at_lower_edge_pct": 0.0,
+    "optimum_interior_pct": 1.1515151515151514,
+    "negative_elasticity_pct": 92.66666666666666,
+    "median_elasticity": -0.10909383031188732
+  },
+  "price_elasticity": {
+    "overall": -0.9563797039451991,
+    "by_category": {
+      "agro_industry_and_commerce": -0.9563797039451991,
+      "air_conditioning": -0.9563797039451991,
+      "audio": -0.9563797039451991,
+      "auto": -0.6980876706414748,
+      "baby": -1.1878343075597335,
+      "bed_bath_table": -1.4550995930908266,
+      "books_general_interest": -0.9563797039451991,
+      "cds_dvds_musicals": -0.9563797039451991,
+      "christmas_supplies": -0.9563797039451991,
+      "computers": -0.9563797039451991,
+      "computers_accessories": -1.0646818625116765,
+      "consoles_games": -0.9563797039451991,
+      "construction_tools_construction": -0.9563797039451991,
+      "construction_tools_lights": -0.9563797039451991,
+      "cool_stuff": -0.8671297248843044,
+      "costruction_tools_garden": -0.9563797039451991,
+      "costruction_tools_tools": -0.9563797039451991,
+      "drinks": -0.9563797039451991,
+      "electronics": -0.8448446594705769,
+      "fashion_bags_accessories": -0.8521577826516089,
+      "fashion_male_clothing": -0.9563797039451991,
+      "fashion_shoes": -0.9563797039451991,
+      "fashion_underwear_beach": -0.9563797039451991,
+      "fixed_telephony": -0.9563797039451991,
+      "flowers": -0.9563797039451991,
+      "food": -0.9563797039451991,
+      "food_drink": -0.9563797039451991,
+      "furniture_decor": -0.9952754948682694,
+      "furniture_living_room": -0.9563797039451991,
+      "furniture_mattress_and_upholstery": -0.9563797039451991,
+      "garden_tools": -1.1687637261041375,
+      "health_beauty": -0.8604770853393056,
+      "home_appliances": -0.9563797039451991,
+      "home_appliances_2": -0.9563797039451991,
+      "home_comfort_2": -0.9563797039451991,
+      "home_confort": -0.9563797039451991,
+      "home_construction": -0.9563797039451991,
+      "housewares": -1.1830338306645656,
+      "industry_commerce_and_business": -0.9563797039451991,
+      "kitchen_dining_laundry_garden_furniture": -0.9563797039451991,
+      "luggage_accessories": -0.9563797039451991,
+      "market_place": -0.9563797039451991,
+      "musical_instruments": -0.9563797039451991,
+      "office_furniture": -1.1691045422153787,
+      "perfumery": -0.9149990254794619,
+      "pet_shop": -0.9563797039451991,
+      "signaling_and_security": -0.9563797039451991,
+      "small_appliances": -0.9563797039451991,
+      "sports_leisure": -0.7178134517951382,
+      "stationery": -0.790746262019867,
+      "tablets_printing_image": -0.9563797039451991,
+      "telephony": -0.6558352450799032,
+      "toys": -1.0356380549873858,
+      "unknown": -0.9563797039451991,
+      "watches_gifts": -1.1119484163528286
+    },
+    "overall_raw": -0.9563797039451991,
+    "overall_se": 0.18987326915509636,
+    "rows": 6618,
+    "test_months": -1.4024539405019558,
+    "test_months_se": 0.16383607366442726,
+    "test_rows": 6930,
+    "method": "log-log, product and category-month fixed effects, training months, shrunk per category",
+    "details": {
+      "agro_industry_and_commerce": {
+        "raw": null,
+        "se": null,
+        "rows": 12,
+        "products": 5,
+        "weight": 0.0
+      },
+      "air_conditioning": {
+        "raw": null,
+        "se": null,
+        "rows": 5,
+        "products": 2,
+        "weight": 0.0
+      },
+      "audio": {
+        "raw": -5.6305554569088,
+        "se": 0.4265893292246278,
+        "rows": 30,
+        "products": 7,
+        "weight": 0.0
+      },
+      "auto": {
+        "raw": -0.05280039810334576,
+        "se": 0.7902983012607835,
+        "rows": 160,
+        "products": 32,
+        "weight": 0.2858543036939928
+      },
+      "baby": {
+        "raw": -1.6156026037450417,
+        "se": 0.6797377500495353,
+        "rows": 209,
+        "products": 51,
+        "weight": 0.3511021896915446
+      },
+      "bed_bath_table": {
+        "raw": -1.9518348153037128,
+        "se": 0.4990041276570443,
+        "rows": 716,
+        "products": 170,
+        "weight": 0.500996864102708
+      },
+      "books_general_interest": {
+        "raw": null,
+        "se": null,
+        "rows": 18,
+        "products": 3,
+        "weight": 0.0
+      },
+      "cds_dvds_musicals": {
+        "raw": null,
+        "se": null,
+        "rows": 5,
+        "products": 1,
+        "weight": 0.0
+      },
+      "christmas_supplies": {
+        "raw": null,
+        "se": null,
+        "rows": 3,
+        "products": 2,
+        "weight": 0.0
+      },
+      "computers": {
+        "raw": null,
+        "se": null,
+        "rows": 16,
+        "products": 5,
+        "weight": 0.0
+      },
+      "computers_accessories": {
+        "raw": -1.1412362153222446,
+        "se": 0.4203745279948444,
+        "rows": 452,
+        "products": 110,
+        "weight": 0.5858714835615244
+      },
+      "consoles_games": {
+        "raw": -1.7224854396462475,
+        "se": 1.423152697490402,
+        "rows": 63,
+        "products": 15,
+        "weight": 0.0
+      },
+      "construction_tools_construction": {
+        "raw": null,
+        "se": null,
+        "rows": 14,
+        "products": 3,
+        "weight": 0.0
+      },
+      "construction_tools_lights": {
+        "raw": null,
+        "se": null,
+        "rows": 5,
+        "products": 1,
+        "weight": 0.0
+      },
+      "cool_stuff": {
+        "raw": -0.4612162321317315,
+        "se": 1.066308047187941,
+        "rows": 345,
+        "products": 63,
+        "weight": 0.18024346330319763
+      },
+      "costruction_tools_garden": {
+        "raw": null,
+        "se": null,
+        "rows": 8,
+        "products": 2,
+        "weight": 0.0
+      },
+      "costruction_tools_tools": {
+        "raw": null,
+        "se": null,
+        "rows": 7,
+        "products": 2,
+        "weight": 0.0
+      },
+      "drinks": {
+        "raw": null,
+        "se": null,
+        "rows": 11,
+        "products": 4,
+        "weight": 0.0
+      },
+      "electronics": {
+        "raw": -0.683460953590513,
+        "se": 0.601442583586968,
+        "rows": 191,
+        "products": 63,
+        "weight": 0.4086749053689825
+      },
+      "fashion_bags_accessories": {
+        "raw": -0.7955146149381834,
+        "se": 0.36860755583328536,
+        "rows": 136,
+        "products": 25,
+        "weight": 0.6478840246627093
+      },
+      "fashion_male_clothing": {
+        "raw": null,
+        "se": null,
+        "rows": 6,
+        "products": 1,
+        "weight": 0.0
+      },
+      "fashion_shoes": {
+        "raw": null,
+        "se": null,
+        "rows": 5,
+        "products": 1,
+        "weight": 0.0
+      },
+      "fashion_underwear_beach": {
+        "raw": null,
+        "se": null,
+        "rows": 7,
+        "products": 2,
+        "weight": 0.0
+      },
+      "fixed_telephony": {
+        "raw": null,
+        "se": null,
+        "rows": 24,
+        "products": 5,
+        "weight": 0.0
+      },
+      "flowers": {
+        "raw": null,
+        "se": null,
+        "rows": 2,
+        "products": 1,
+        "weight": 0.0
+      },
+      "food": {
+        "raw": null,
+        "se": null,
+        "rows": 19,
+        "products": 5,
+        "weight": 0.0
+      },
+      "food_drink": {
+        "raw": null,
+        "se": null,
+        "rows": 18,
+        "products": 7,
+        "weight": 0.0
+      },
+      "furniture_decor": {
+        "raw": -1.098288746280529,
+        "se": 0.8137017468543183,
+        "rows": 472,
+        "products": 106,
+        "weight": 0.2740895878302089
+      },
+      "furniture_living_room": {
+        "raw": 1.6018205479190881,
+        "se": 3.033204402127036,
+        "rows": 43,
+        "products": 8,
+        "weight": 0.0
+      },
+      "furniture_mattress_and_upholstery": {
+        "raw": null,
+        "se": null,
+        "rows": 2,
+        "products": 1,
+        "weight": 0.0
+      },
+      "garden_tools": {
+        "raw": -2.7271120444630177,
+        "se": 1.3543825574558883,
+        "rows": 179,
+        "products": 30,
+        "weight": 0.11994134703431826
+      },
+      "health_beauty": {
+        "raw": -0.7470238460080295,
+        "se": 0.5438300754468268,
+        "rows": 506,
+        "products": 121,
+        "weight": 0.4580842377702905
+      },
+      "home_appliances": {
+        "raw": null,
+        "se": null,
+        "rows": 23,
+        "products": 7,
+        "weight": 0.0
+      },
+      "home_appliances_2": {
+        "raw": null,
+        "se": null,
+        "rows": 9,
+        "products": 2,
+        "weight": 0.0
+      },
+      "home_comfort_2": {
+        "raw": null,
+        "se": null,
+        "rows": 9,
+        "products": 1,
+        "weight": 0.0
+      },
+      "home_confort": {
+        "raw": null,
+        "se": null,
+        "rows": 16,
+        "products": 2,
+        "weight": 0.0
+      },
+      "home_construction": {
+        "raw": null,
+        "se": null,
+        "rows": 4,
+        "products": 2,
+        "weight": 0.0
+      },
+      "housewares": {
+        "raw": -1.3882458699433986,
+        "se": 0.4757618421220193,
+        "rows": 352,
+        "products": 94,
+        "weight": 0.5248249216177577
+      },
+      "industry_commerce_and_business": {
+        "raw": null,
+        "se": null,
+        "rows": 3,
+        "products": 1,
+        "weight": 0.0
+      },
+      "kitchen_dining_laundry_garden_furniture": {
+        "raw": null,
+        "se": null,
+        "rows": 13,
+        "products": 4,
+        "weight": 0.0
+      },
+      "luggage_accessories": {
+        "raw": -1.9837179818035147,
+        "se": 0.5294409910726091,
+        "rows": 92,
+        "products": 16,
+        "weight": 0.0
+      },
+      "market_place": {
+        "raw": 0.5314451650102913,
+        "se": 0.6365189295207909,
+        "rows": 31,
+        "products": 7,
+        "weight": 0.0
+      },
+      "musical_instruments": {
+        "raw": null,
+        "se": null,
+        "rows": 25,
+        "products": 9,
+        "weight": 0.0
+      },
+      "office_furniture": {
+        "raw": -2.2681292322458946,
+        "se": 1.1364874070005258,
+        "rows": 203,
+        "products": 44,
+        "weight": 0.1621687934172569
+      },
+      "perfumery": {
+        "raw": -0.8837145764578971,
+        "se": 0.4347458611824967,
+        "rows": 240,
+        "products": 60,
+        "weight": 0.5694709401420693
+      },
+      "pet_shop": {
+        "raw": -0.003120612719978844,
+        "se": 1.3648047436595114,
+        "rows": 95,
+        "products": 24,
+        "weight": 0.0
+      },
+      "signaling_and_security": {
+        "raw": null,
+        "se": null,
+        "rows": 3,
+        "products": 1,
+        "weight": 0.0
+      },
+      "small_appliances": {
+        "raw": -1.5380470990916448,
+        "se": 0.8778022091118297,
+        "rows": 52,
+        "products": 13,
+        "weight": 0.0
+      },
+      "sports_leisure": {
+        "raw": -0.3653525566570737,
+        "se": 0.6077444063635314,
+        "rows": 545,
+        "products": 132,
+        "weight": 0.40364685995338895
+      },
+      "stationery": {
+        "raw": 0.020759522128267937,
+        "se": 1.106730301528543,
+        "rows": 144,
+        "products": 34,
+        "weight": 0.1695085382979793
+      },
+      "tablets_printing_image": {
+        "raw": null,
+        "se": null,
+        "rows": 22,
+        "products": 3,
+        "weight": 0.0
+      },
+      "telephony": {
+        "raw": -0.4185389362208904,
+        "se": 0.4442844704024089,
+        "rows": 288,
+        "products": 84,
+        "weight": 0.5587982111079979
+      },
+      "toys": {
+        "raw": -1.4925772314730867,
+        "se": 1.2005401402270002,
+        "rows": 298,
+        "products": 59,
+        "weight": 0.1478155846924608
+      },
+      "unknown": {
+        "raw": -0.5305081227112884,
+        "se": 1.435823832511304,
+        "rows": 64,
+        "products": 18,
+        "weight": 0.0
+      },
+      "watches_gifts": {
+        "raw": -1.2499084886870322,
+        "se": 0.47085326084996376,
+        "rows": 398,
+        "products": 88,
+        "weight": 0.5299947415530525
+      }
+    }
+  },
+  "history_months": 3,
+  "monotonic_constraints": {
+    "price": -1,
+    "competitor_price": 1
+  },
+  "hyperparameters": {
+    "n_estimators": 300,
+    "min_samples_leaf": 10,
+    "max_features": 0.6,
+    "n_jobs": -1,
+    "random_state": 42,
+    "monotonic_cst": [
+      -1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "versions": {
+    "python": "3.12.10",
+    "scikit_learn": "1.5.2"
+  },
+  "feature_importances": {
+    "price": 0.01458389914864768,
+    "competitor_price": 0.011148009949809152,
+    "seasonality": 0.038441840632061755,
+    "stock_level": 0.045115601061496625,
+    "category_encoded": 0.03270040707336732,
+    "historical_avg_price": 0.042414998643342895,
+    "historical_avg_demand": 0.17461070246048882,
+    "demand_lag1": 0.44393414838774486,
+    "demand_lag2": 0.02138578049602686,
+    "demand_lag3": 0.03383320808979967,
+    "demand_mean6": 0.0836899509954385,
+    "months_since_first_sale": 0.017973816091715143,
+    "active_share3": 0.004476125506031412,
+    "demand_last_7_days": 0.035691511464029414
+  }
+}

@@ -1,0 +1,123 @@
+@using System.Globalization
+
+<figure class="shap" aria-labelledby="@TitleId">
+    <figcaption id="@TitleId" class="shap-title">Які фактори вплинули на прогноз попиту</figcaption>
+
+    @if (Bars.Count == 0)
+    {
+        <p class="muted">Пояснення для цього товару недоступне.</p>
+    }
+    else
+    {
+        <div class="legend" aria-hidden="true">
+            <span class="legend-item"><span class="swatch pos"></span>підвищує прогноз попиту</span>
+            <span class="legend-item"><span class="swatch neg"></span>знижує прогноз попиту</span>
+        </div>
+
+        <svg class="shap-svg" viewBox="0 0 @N(Width) @N(Height)" role="img" aria-label="@ChartSummary">
+            <line class="axis" x1="@N(ZeroX)" x2="@N(ZeroX)" y1="@N(TopPad - 4)" y2="@N(TopPad + Bars.Count * RowHeight)" />
+            @for (var i = 0; i < Bars.Count; i++)
+            {
+                var index = i;
+                var bar = Bars[i];
+                var y = TopPad + i * RowHeight + (RowHeight - BarHeight) / 2;
+                var length = Math.Abs(bar.Value) * _scale;
+                var positive = bar.Value >= 0;
+                <g class="bar-row @(_active == index ? "active" : "")" tabindex="0"
+                   @onmouseenter="() => _active = index" @onmouseleave="() => _active = null"
+                   @onfocus="() => _active = index" @onblur="() => _active = null">
+                    <title>@Describe(bar)</title>
+                    <rect class="hit" x="0" y="@N(TopPad + i * RowHeight)" width="@N(Width)" height="@N(RowHeight)" />
+                    <text class="lbl" x="@N(LabelWidth - 10)" y="@N(y + BarHeight / 2 + 4)" text-anchor="end">@bar.Label</text>
+                    @if (length >= 0.5)
+                    {
+                        <path class="mark @(positive ? "pos" : "neg")" d="@BarPath(ZeroX, y, BarHeight, positive ? length : -length)" />
+                    }
+                    <text class="val" y="@N(y + BarHeight / 2 + 4)"
+                          x="@N(positive ? ZeroX + length + 6 : ZeroX - length - 6)"
+                          text-anchor="@(positive ? "start" : "end")">@Signed(bar.Value)</text>
+                </g>
+            }
+            <text class="tick" x="@N(ZeroX)" y="@N(Height - 8)" text-anchor="middle">0</text>
+            <text class="tick" x="@N(ZeroX - _maxAbs * _scale)" y="@N(Height - 8)" text-anchor="middle">@Signed(-_maxAbs)</text>
+            <text class="tick" x="@N(ZeroX + _maxAbs * _scale)" y="@N(Height - 8)" text-anchor="middle">@Signed(_maxAbs)</text>
+        </svg>
+
+        <p class="readout" aria-live="polite">
+            @if (_active is { } a)
+            {
+                <strong>@Signed(Bars[a].Value)</strong> <span>@Bars[a].Label: @Direction(Bars[a])</span>
+            }
+            else
+            {
+                <span class="muted">Наведіть курсор або виберіть стовпчик, щоб побачити значення.</span>
+            }
+        </p>
+
+        <button type="button" class="btn link" @onclick="() => _showTable = !_showTable" aria-expanded="@(_showTable ? "true" : "false")">
+            @(_showTable ? "Сховати таблицю" : "Показати таблицею")
+        </button>
+
+        @if (_showTable)
+        {
+            <table class="data shap-table">
+                <thead><tr><th>Фактор</th><th class="num">Вплив</th><th>Напрям</th></tr></thead>
+                <tbody>
+                    @foreach (var bar in Bars)
+                    {
+                        <tr><td>@bar.Label</td><td class="num">@Signed(bar.Value)</td><td>@Direction(bar)</td></tr>
+                    }
+                </tbody>
+            </table>
+        }
+    }
+</figure>
+
+@code {
+    // geometry in SVG user units (the viewBox scales to the container)
+    private const double Width = 640, LabelWidth = 250, RowHeight = 30, BarHeight = 18, TopPad = 8, BottomPad = 26, ValuePad = 64;
+    private const double HalfPlot = (Width - LabelWidth - 12) / 2;
+    private const double ZeroX = LabelWidth + HalfPlot;
+
+    private readonly string TitleId = "shap-title-" + Guid.NewGuid().ToString("N")[..6];
+    private int? _active;
+    private bool _showTable;
+    private double _maxAbs = 1;
+    private double _scale = 1;
+
+    /// <summary>Bars as produced by <see cref="ExplanationView"/>: already sorted by absolute impact.</summary>
+    [Parameter] public IReadOnlyList<ShapBar> Bars { get; set; } = Array.Empty<ShapBar>();
+
+    private double Height => TopPad + Bars.Count * RowHeight + BottomPad;
+
+    private string ChartSummary =>
+        "Стовпчикова діаграма впливу факторів на прогноз попиту: " +
+        string.Join("; ", Bars.Take(3).Select(b => $"{b.Label} {Signed(b.Value)}")) + (Bars.Count > 3 ? " та інші" : "");
+
+    protected override void OnParametersSet()
+    {
+        _maxAbs = Bars.Count == 0 ? 1 : Math.Max(Bars.Max(b => Math.Abs(b.Value)), 1e-9);
+        _scale = (HalfPlot - ValuePad) / _maxAbs;   // leaves room beside the longest bar for its value label
+        _active = null;
+    }
+
+    private static string N(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+
+    private static string Signed(double value) => value.ToString("+0.00;−0.00;0.00", Uk.Culture);
+
+    private static string Direction(ShapBar bar) => bar.Value >= 0 ? "підвищує прогноз попиту" : "знижує прогноз попиту";
+
+    private static string Describe(ShapBar bar) => $"{bar.Label}: {Signed(bar.Value)} ({Direction(bar)})";
+
+    /// <summary>Bar growing from the zero axis: square at the baseline, 4px rounded at the data end.</summary>
+    internal static string BarPath(double x0, double y, double h, double signedLength)
+    {
+        var len = Math.Abs(signedLength);
+        var r = Math.Min(4, Math.Min(len, h) / 2);
+        var dir = signedLength >= 0 ? 1 : -1;
+        var tip = x0 + dir * len;
+        var bend = tip - dir * r;
+        return $"M{N(x0)},{N(y)} H{N(bend)} Q{N(tip)},{N(y)} {N(tip)},{N(y + r)} V{N(y + h - r)} " +
+               $"Q{N(tip)},{N(y + h)} {N(bend)},{N(y + h)} H{N(x0)} Z";
+    }
+}

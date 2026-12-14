@@ -1,0 +1,118 @@
+{
+  "windows": {
+    "3": {
+      "val": {
+        "mae": 1.9885856464964946,
+        "rmse": 3.8431168420146626,
+        "mape_pct_nonzero": 64.45759268653795,
+        "wape_pct": 83.30814943652467,
+        "r2": 0.35167939782701474,
+        "n": 4886,
+        "n_nonzero": 3195
+      }
+    },
+    "6": {
+      "val": {
+        "mae": 2.042475571706915,
+        "rmse": 3.9314354334388635,
+        "mape_pct_nonzero": 64.8968900057679,
+        "wape_pct": 85.56576904192737,
+        "r2": 0.32153891758995,
+        "n": 4886,
+        "n_nonzero": 3195
+      }
+    },
+    "12": {
+      "val": {
+        "mae": 2.0488607320326615,
+        "rmse": 3.9282495521378706,
+        "mape_pct_nonzero": 64.55684084744364,
+        "wape_pct": 85.83326362609607,
+        "r2": 0.3226380686336019,
+        "n": 4886,
+        "n_nonzero": 3195
+      }
+    },
+    "0": {
+      "val": {
+        "mae": 2.048556461409615,
+        "rmse": 3.9281652537382223,
+        "mape_pct_nonzero": 64.52841410655653,
+        "wape_pct": 85.82051676624694,
+        "r2": 0.3226671400626767,
+        "n": 4886,
+        "n_nonzero": 3195
+      }
+    }
+  },
+  "baseline_val": {
+    "mae": 2.0616392127564076,
+    "rmse": 4.017621083301507,
+    "mape_pct_nonzero": 64.34674425998949,
+    "wape_pct": 86.36859464569841,
+    "r2": 0.29146616431813643,
+    "n": 4886,
+    "n_nonzero": 3195
+  },
+  "chosen_window": 3,
+  "5 features (baseline)": {
+    "test": {
+      "mae": 2.384613699862892,
+      "rmse": 4.58600230185433,
+      "mape_pct_nonzero": 74.64227654748093,
+      "wape_pct": 80.81061118046627,
+      "r2": 0.26257471525197484,
+      "n": 9342,
+      "n_nonzero": 6930
+    },
+    "price_response": {
+      "products": 1650,
+      "best_at_upper_edge_pct": 87.15151515151514,
+      "best_at_lower_edge_pct": 0.06060606060606061,
+      "best_interior_pct": 12.787878787878787,
+      "negative_elasticity_pct": 49.63636363636363,
+      "positive_elasticity_pct": 49.75757575757576,
+      "median_elasticity": 0.0
+    }
+  },
+  "+ history (window 3)": {
+    "test": {
+      "mae": 2.3096063790356567,
+      "rmse": 4.477327836798005,
+      "mape_pct_nonzero": 73.86645707098421,
+      "wape_pct": 78.26873723274605,
+      "r2": 0.29711013975699807,
+      "n": 9342,
+      "n_nonzero": 6930
+    },
+    "price_response": {
+      "products": 1650,
+      "best_at_upper_edge_pct": 94.24242424242424,
+      "best_at_lower_edge_pct": 0.0,
+      "best_interior_pct": 5.757575757575758,
+      "negative_elasticity_pct": 52.18181818181819,
+      "positive_elasticity_pct": 45.93939393939394,
+      "median_elasticity": -0.015340894579234722
+    }
+  },
+  "+ history + price_vs_hist (exploratory)": {
+    "test": {
+      "mae": 2.281694262295313,
+      "rmse": 4.420407264704033,
+      "mape_pct_nonzero": 75.95015282630595,
+      "wape_pct": 77.32284179766683,
+      "r2": 0.3148683100451224,
+      "n": 9342,
+      "n_nonzero": 6930
+    },
+    "price_response": {
+      "products": 1650,
+      "best_at_upper_edge_pct": 95.81818181818181,
+      "best_at_lower_edge_pct": 0.0,
+      "best_interior_pct": 4.181818181818182,
+      "negative_elasticity_pct": 45.03030303030303,
+      "positive_elasticity_pct": 52.90909090909091,
+      "median_elasticity": 0.00969854691502246
+    }
+  }
+}

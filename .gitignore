@@ -399,3 +399,28 @@ FodyWeavers.xsd
 
 # JetBrains Rider
 *.sln.iml
+
+# --- PricePred ---
+# Olist dataset is downloaded from Kaggle, never committed
+/data/
+/ml/data/raw/
+/ml/data/processed/
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+# Local secrets / env
+.env
+
+ml/models/*.pkl
+
+.venv*/
+
+# Kept locally, not part of the product (removed from the repository 2026-12-14):
+# AI-assistant agent prompts, thesis material, and the thesis experiments with their results.
+.claude/agents/
+docs/thesis/
+Evidence/
+experiments/

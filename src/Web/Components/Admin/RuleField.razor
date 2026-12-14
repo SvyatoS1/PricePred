@@ -1,0 +1,29 @@
+<div class="field">
+    <label for="@_id">@Label</label>
+    <div class="input-suffix">
+        <input id="@_id" type="text" inputmode="decimal" autocomplete="off" class="input @(Error is not null ? "invalid" : "")"
+               value="@Value" @oninput="OnInputAsync" disabled="@Disabled"
+               aria-invalid="@(Error is not null ? "true" : "false")" aria-describedby="@(Error is not null ? _id + "-error" : null)" />
+        @if (Suffix is not null)
+        {
+            <span class="suffix" aria-hidden="true">@Suffix</span>
+        }
+    </div>
+    @if (Error is not null)
+    {
+        <p id="@(_id + "-error")" class="hint error"><span aria-hidden="true">✕ </span>@Error</p>
+    }
+</div>
+
+@code {
+    private readonly string _id = "rule-" + Guid.NewGuid().ToString("N")[..6];
+
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter] public string Value { get; set; } = "";
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    [Parameter] public string? Error { get; set; }
+    [Parameter] public string? Suffix { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+
+    private Task OnInputAsync(ChangeEventArgs e) => ValueChanged.InvokeAsync(e.Value?.ToString() ?? "");
+}

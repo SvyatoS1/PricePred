@@ -1,0 +1,73 @@
+@page "/login"
+@attribute [ExcludeFromInteractiveRouting]
+@attribute [AllowAnonymous]
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Authentication
+@using Microsoft.AspNetCore.Authentication.Cookies
+@using PricePred.Application.Common.Interfaces
+@using PricePred.Web.Auth
+@inject IUserAuthenticator Authenticator
+@inject NavigationManager Navigation
+
+<PageTitle>Вхід</PageTitle>
+
+<div class="login">
+    <h1>Вхід до системи</h1>
+    <p class="muted">Система підтримки рішень для менеджерів з ціноутворення.</p>
+
+    <EditForm Model="Input" FormName="login" OnValidSubmit="SignInAsync" method="post" Enhance="false">
+        <DataAnnotationsValidator />
+
+        <label for="email">Електронна пошта</label>
+        <InputText id="email" type="email" class="input" autocomplete="username" @bind-Value="Input.Email" />
+        <ValidationMessage For="() => Input.Email" class="hint error" />
+
+        <label for="password">Пароль</label>
+        <InputText id="password" type="password" class="input" autocomplete="current-password" @bind-Value="Input.Password" />
+        <ValidationMessage For="() => Input.Password" class="hint error" />
+
+        @if (_lockedUntil is { } until)
+        {
+            <p class="banner error" role="alert"><span class="banner-icon" aria-hidden="true">✕</span>Забагато невдалих спроб входу. Спробуйте знову після @Uk.DateTime(until).</p>
+        }
+        else if (_failed)
+        {
+            <p class="banner error" role="alert"><span class="banner-icon" aria-hidden="true">✕</span>Невірна електронна пошта або пароль.</p>
+        }
+
+        <button type="submit" class="btn primary wide">Увійти</button>
+    </EditForm>
+</div>
+
+@code {
+    private bool _failed;
+    private DateTime? _lockedUntil;
+
+    [SupplyParameterFromForm] private LoginInput Input { get; set; } = new();
+    [SupplyParameterFromQuery] private string? ReturnUrl { get; set; }
+    [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+
+    private async Task SignInAsync()
+    {
+        var result = await Authenticator.ValidateCredentialsAsync(Input.Email, Input.Password);
+        if (result is not { Outcome: LoginOutcome.Succeeded, User: { } user })
+        {
+            _failed = true;
+            _lockedUntil = result.LockedUntil;
+            return;
+        }
+
+        await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, AuthPrincipal.CreatePrincipal(user));
+        Navigation.NavigateTo(AuthPrincipal.SafeReturnUrl(ReturnUrl), forceLoad: true);
+    }
+
+    public sealed class LoginInput
+    {
+        [Required(ErrorMessage = "Вкажіть електронну пошту.")]
+        [EmailAddress(ErrorMessage = "Некоректна адреса електронної пошти.")]
+        public string Email { get; set; } = "";
+
+        [Required(ErrorMessage = "Вкажіть пароль.")]
+        public string Password { get; set; } = "";
+    }
+}
