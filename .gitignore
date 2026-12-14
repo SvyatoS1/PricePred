@@ -422,5 +422,5 @@ ml/models/*.pkl
 # AI-assistant agent prompts, thesis material, and the thesis experiments with their results.
 .claude/agents/
 docs/thesis/
-Evidence/
-experiments/
+/Evidence/
+/experiments/
