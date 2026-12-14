@@ -13,6 +13,9 @@ public class AppDbContext : DbContext
     public DbSet<PriceRecommendation> PriceRecommendations => Set<PriceRecommendation>();
     public DbSet<AuditLogEntry> AuditLog => Set<AuditLogEntry>();
     public DbSet<User> Users => Set<User>();
+    public DbSet<PricePush> PricePushes => Set<PricePush>();
+    public DbSet<ProductRuleChange> ProductRuleChanges => Set<ProductRuleChange>();
+    public DbSet<DynamicsSyncRun> DynamicsSyncRuns => Set<DynamicsSyncRun>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

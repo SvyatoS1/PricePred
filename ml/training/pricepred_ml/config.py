@@ -25,21 +25,41 @@ MODELS_DIR = REPO_ROOT / "ml" / "models"
 FEATURE_NAMES = [
     "price", "competitor_price", "seasonality", "stock_level", "category_encoded",
     "historical_avg_price", "historical_avg_demand",
+    "demand_lag1", "demand_lag2", "demand_lag3", "demand_mean6", "months_since_first_sale", "active_share3",
+    "demand_last_7_days",
 ]
+# Economic priors enforced during training (scikit-learn monotonic_cst; +1 = predictions may only rise as the feature rises,
+# -1 = may only fall). Demand must not rise when OUR price rises, and must not fall when a competitor's price rises.
+# Training-time only: the ONNX graph and the C# side are unchanged. See experiments/monotonic_price.py for the evidence.
+MONOTONIC_CONSTRAINTS = {"price": -1, "competitor_price": 1}
+
 # Months of PRIOR history behind historical_avg_*: must equal FeatureVector.HistoryMonths in the C# code (tested).
 HISTORY_MONTHS = 3
+# Months behind demand_mean6 and active_share3: must equal FeatureVector.LongHistoryMonths / ActivityMonths in C# (tested).
+LONG_HISTORY_MONTHS = 6
+ACTIVITY_MONTHS = 3
+# Days behind demand_last_7_days: the units sold in the RECENT_DAYS before the month starts. Must equal FeatureVector.RecentDays (tested).
+RECENT_DAYS = 7
 TARGET = "demand"
 
 # The ONNX input tensor name expected by OnnxDemandForecastService (skl2onnx default).
 ONNX_INPUT_NAME = "float_input"
 
 # Bump when FEATURE_NAMES (or their semantics) change; the C# side keys on ModelVersion.
-FEATURE_SCHEMA_VERSION = 2
+FEATURE_SCHEMA_VERSION = 4
 
 SEED = 42
 TRAIN_FRACTION = 0.70          # temporal split, never random
 MIN_UNITS_PER_PRODUCT = 10     # products with fewer lifetime units are too sparse to model
 VALID_ORDER_STATUSES = ("delivered", "shipped", "invoiced", "processing", "approved")
+
+# Measured price elasticity per category (elasticity.py). ELASTICITY_PRIOR_SD: expected spread of true category values around the
+# overall one. Thinner categories use the overall value: a clustered standard error from a handful of products cannot be trusted.
+# ELASTICITY_RANGE keeps every value economically sane, and strictly negative: the optimizer relies on that.
+ELASTICITY_PRIOR_SD = 0.5
+ELASTICITY_MIN_ROWS = 100
+ELASTICITY_MIN_PRODUCTS = 20
+ELASTICITY_RANGE = (-3.0, -0.2)
 
 # Synthetic layer (Olist has no competitor prices, stock or clickstream).
 COMPETITOR_DEVIATION = (0.05, 0.15)   # +/-5-15% around the real Olist price

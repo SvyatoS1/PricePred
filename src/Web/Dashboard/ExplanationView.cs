@@ -6,7 +6,9 @@ namespace PricePred.Web.Dashboard;
 /// <summary>One bar of the SHAP chart: how much a feature pushed the predicted demand up (+) or down (−).</summary>
 public sealed record ShapBar(string Feature, string Label, double Value);
 
-public sealed record ConstraintInfo(bool IsBinding, PriceBound? Bound, decimal? LowerBound, decimal? UpperBound, bool IsFeasible);
+/// <param name="EmergencyDeficit">The product was in emergency-deficit mode when the price was chosen.</param>
+public sealed record ConstraintInfo(
+    bool IsBinding, PriceBound? Bound, decimal? LowerBound, decimal? UpperBound, bool IsFeasible, bool EmergencyDeficit = false);
 
 /// <summary>Parsed view of the explanation document stored with a recommendation (see RecommendationExplanation).</summary>
 public sealed record ExplanationView(IReadOnlyList<ShapBar> Shap, ConstraintInfo? Constraint)
@@ -48,7 +50,8 @@ public sealed record ExplanationView(IReadOnlyList<ShapBar> Shap, ConstraintInfo
             c.TryGetProperty("isBinding", out var ib) && ib.ValueKind == JsonValueKind.True,
             bound,
             Decimal(c, "lowerBound"), Decimal(c, "upperBound"),
-            !c.TryGetProperty("isFeasible", out var f) || f.ValueKind != JsonValueKind.False);
+            !c.TryGetProperty("isFeasible", out var f) || f.ValueKind != JsonValueKind.False,
+            c.TryGetProperty("emergencyDeficit", out var e) && e.ValueKind == JsonValueKind.True);
     }
 
     private static decimal? Decimal(JsonElement obj, string name) =>

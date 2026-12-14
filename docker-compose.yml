@@ -47,12 +47,57 @@ services:
       Database__ApplyMigrationsOnStartup: "false"
       Ml__ModelDirectory: /models
       DataProtection__KeysPath: /keys
+      # ERP price sync. Default: the built-in imitation (Mock). Against the Odoo below (docker compose --profile erp up -d),
+      # set ERP_MODE=Odoo and ODOO_API_KEY in .env: the app then reaches Odoo by its service name. With ERP_MODE=Odoo and
+      # no key the app refuses to start, naming the missing setting.
+      Erp__Mode: ${ERP_MODE:-Mock}
+      Erp__Odoo__BaseUrl: ${ODOO_APP_URL:-http://odoo:8069}
+      Erp__Odoo__Database: ${ODOO_DB:-pricepred_erp}
+      Erp__Odoo__ApiKey: ${ODOO_API_KEY:-}
     volumes:
       - ./ml/models:/models:ro
       - dpkeys:/keys
     ports:
       - "8080:8080"
 
+  # ---- Optional ERP for the price sync: Odoo Community (free, self-hosted). Start with: docker compose --profile erp up -d ----
+  # Its own PostgreSQL: Odoo creates and owns its databases, so it must not share the pricing database.
+  # The password has a default (not ":?") because compose resolves variables for every service, profile or not: requiring
+  # it would break "docker compose up" for anyone not using Odoo. The default is safe only because odoo-db publishes no
+  # port (reachable from the compose network alone); set ODOO_DB_PASSWORD in .env anyway. It is read when the Odoo
+  # database volume is first created; changing it later needs the volume recreated.
+  odoo-db:
+    profiles: ["erp"]
+    image: postgres:16
+    environment:
+      POSTGRES_DB: postgres
+      POSTGRES_USER: odoo
+      POSTGRES_PASSWORD: ${ODOO_DB_PASSWORD:-odoo-local-only}
+    volumes:
+      - odoo-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U odoo -d postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  odoo:
+    profiles: ["erp"]
+    image: odoo:19.0
+    depends_on:
+      odoo-db:
+        condition: service_healthy
+    environment:
+      HOST: odoo-db
+      USER: odoo
+      PASSWORD: ${ODOO_DB_PASSWORD:-odoo-local-only}
+    ports:
+      - "127.0.0.1:${ODOO_HOST_PORT:-8069}:8069"
+    volumes:
+      - odoo-data:/var/lib/odoo
+
 volumes:
   pgdata:
   dpkeys:
+  odoo-db:
+  odoo-data:

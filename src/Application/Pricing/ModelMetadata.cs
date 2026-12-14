@@ -5,7 +5,8 @@ public sealed record ModelMetadata(
     string ModelVersion,
     IReadOnlyList<string> FeatureNames,
     IReadOnlyDictionary<int, float> SeasonalityByMonth,
-    IReadOnlyDictionary<string, int> CategoryEncoding)
+    IReadOnlyDictionary<string, int> CategoryEncoding,
+    CategoryElasticities Elasticities)
 {
     /// <summary>Fails fast if the model was trained with a different feature layout than this build expects.</summary>
     public void EnsureCompatibleWithFeatureContract()

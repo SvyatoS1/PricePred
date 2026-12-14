@@ -17,6 +17,7 @@ public class OverrideRecommendationUseCaseTests
     private static readonly DateTimeOffset Now = new(2026, 3, 10, 9, 0, 0, TimeSpan.Zero);
     private readonly IProductRepository _products = Substitute.For<IProductRepository>();
     private readonly IPriceRecommendationRepository _recommendations = Substitute.For<IPriceRecommendationRepository>();
+    private readonly IPricePushTrigger _pushTrigger = Substitute.For<IPricePushTrigger>();
     private readonly Guid _userId = Guid.NewGuid();
 
     // corridor for current price 100 / cost 60 / +-10%: [90, 110]
@@ -28,13 +29,14 @@ public class OverrideRecommendationUseCaseTests
 
     private readonly PriceRecommendation _pending = new() { Id = Guid.NewGuid(), RecommendedPrice = 108m, ModelVersion = "rf-v2-test" };
 
-    private OverrideRecommendationUseCase Sut(PriceRecommendation? pending = null, bool applies = true, bool hasPending = true)
+    private OverrideRecommendationUseCase Sut(
+        PriceRecommendation? pending = null, DecisionResult decision = DecisionResult.Applied, bool hasPending = true)
     {
         _pending.ProductId = _product.Id;
         _products.GetByIdAsync(_product.Id, Arg.Any<CancellationToken>()).Returns(_product);
         _recommendations.GetPendingForProductAsync(_product.Id).Returns(hasPending ? pending ?? _pending : null);
-        _recommendations.TryDecideAsync(Arg.Any<DecisionRecord>(), Arg.Any<CancellationToken>()).Returns(applies);
-        return new OverrideRecommendationUseCase(_products, _recommendations, new PriceGuardrailService(), new FixedTime(Now));
+        _recommendations.TryDecideAsync(Arg.Any<DecisionRecord>(), Arg.Any<CancellationToken>()).Returns(decision);
+        return new OverrideRecommendationUseCase(_products, _recommendations, new PriceGuardrailService(), new FixedTime(Now), _pushTrigger);
     }
 
     [Fact]
@@ -114,9 +116,48 @@ public class OverrideRecommendationUseCaseTests
     [Fact]
     public async Task Override_SupersededBetweenReadAndWrite_IsAConflict()
     {
-        var result = await Sut(applies: false).ExecuteAsync(new(_product.Id, 95m, null, _userId));
+        var result = await Sut(decision: DecisionResult.NotAwaitingReview).ExecuteAsync(new(_product.Id, 95m, null, _userId));
 
         Assert.Equal(OverrideOutcome.Conflict, result.Outcome);
+        Assert.Equal(ConfirmRecommendationUseCase.SupersededReason, result.Reason);
+    }
+
+    [Fact]
+    public async Task Override_ProductPriceChangedWhileSaving_IsAConflictThatSaysSo_AndNothingIsSent()
+    {
+        _product.ExternalId = "68719489871";
+
+        var result = await Sut(decision: DecisionResult.PriceChanged).ExecuteAsync(new(_product.Id, 95m, null, _userId));
+
+        Assert.Equal(OverrideOutcome.Conflict, result.Outcome);
+        Assert.Equal(ConfirmRecommendationUseCase.ConcurrentPriceChangeReason, result.Reason);
+        _pushTrigger.DidNotReceive().RequestDelivery();
+    }
+
+    [Fact]
+    public async Task Override_LinkedProduct_QueuesTheManagersPriceForDynamics_ValidatedAgainstTheCurrentPrice()
+    {
+        _product.ExternalId = "68719489871";
+
+        var result = await Sut().ExecuteAsync(new(_product.Id, 95.5m, null, _userId));
+
+        Assert.True(result.DynamicsPushQueued);
+        await _recommendations.Received(1).TryDecideAsync(
+            Arg.Is<DecisionRecord>(d => d.PushToExternalId == "68719489871" && d.ExpectedCurrentPrice == 100m && d.NewPrice == 95.5m),
+            Arg.Any<CancellationToken>());
+        _pushTrigger.Received(1).RequestDelivery();
+    }
+
+    [Fact]
+    public async Task Override_ToTheSamePrice_OrForAnUnlinkedProduct_SendsNothing()
+    {
+        _product.ExternalId = "68719489871";
+        Assert.False((await Sut().ExecuteAsync(new(_product.Id, 100m, null, _userId))).DynamicsPushQueued);
+
+        _product.ExternalId = null;
+        Assert.False((await Sut().ExecuteAsync(new(_product.Id, 95m, null, _userId))).DynamicsPushQueued);
+
+        _pushTrigger.DidNotReceive().RequestDelivery();
     }
 
     [Fact]

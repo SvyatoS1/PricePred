@@ -78,6 +78,8 @@ def main() -> None:
         count_text = page.locator("p.count").inner_text()
         check("queue lists recommendations", rows.count() > 0, f"{rows.count()} rows on page 1; {count_text}")
         check("header shows the user", "manager@pricepred.local" in page.locator("header.topbar").inner_text())
+        sync_strip = page.locator("section.sync").inner_text()
+        check("sync strip says when prices were read from Dynamics 365", "Dynamics 365" in sync_strip and "Ціни" in sync_strip, sync_strip.replace("\n", " ")[:120])
         page.screenshot(path=str(OUT / "02-queue.png"))
 
         def open_first_detail() -> None:
@@ -131,9 +133,14 @@ def main() -> None:
 
         # --- the audit/history page
         page.locator("a", has_text="Історія змін цін").first.click()
-        page.wait_for_selector("h1")
-        check("history page lists the audit entry", page.locator("table.data").first.locator("tbody tr").count() >= 1)
-        check("history shows who changed it", "manager@pricepred.local" in page.locator("table.data").first.inner_text())
+        # Wait for the history page itself: the queue page has an <h1> too, so waiting for "h1" would read the old page.
+        page.wait_for_url("**/history")
+        audit = page.locator("section[aria-labelledby=audit-title] table.data")
+        expect(audit.locator("tbody tr").first).to_be_visible()
+        check("history page lists the audit entry", audit.locator("tbody tr").count() >= 1)
+        check("history shows who changed it", "manager@pricepred.local" in audit.inner_text())
+        transfer = page.locator("section[aria-labelledby=sync-title]").inner_text()
+        check("history shows the price's transfer to Dynamics 365", "Передано" in transfer or "Очікує передачі" in transfer, transfer.replace("\n", " ")[-80:])
         page.screenshot(path=str(OUT / "06-history.png"))
         page.go_back()  # a client-side navigation inside the same circuit: no new WebSocket, nothing to wait for
         page.wait_for_selector("table.selectable tbody tr")

@@ -32,6 +32,7 @@ def build_feature_table(panel: pd.DataFrame, rng: np.random.Generator):
     table["category_encoded"] = table["category"].map(category_map)
     table = table.rename(columns={"demand": config.TARGET})
     table = add_history_features(table)
+    table = add_lag_features(table)
 
     if table[config.FEATURE_NAMES].isna().any().any():
         raise ValueError("Feature table contains NaN values")
@@ -70,6 +71,35 @@ def add_history_features(table: pd.DataFrame, window: int = config.HISTORY_MONTH
     out = table.copy()
     out["historical_avg_demand"] = over_prior_months(demand, "mean").fillna(1.0)
     out["historical_avg_price"] = (revenue / units.where(units > 0)).fillna(table["price"])
+    return out
+
+
+def add_lag_features(
+    table: pd.DataFrame, long_window: int = config.LONG_HISTORY_MONTHS, activity_window: int = config.ACTIVITY_MONTHS
+) -> pd.DataFrame:
+    """
+    Adds the product's recent sales pattern, from PRIOR months only. `table` must be sorted by (product_id, period), with one row
+    per calendar month from the product's first sale on: months before the first sale do not exist, they are not zero sales.
+    ProductSignalsProvider computes the same values from SalesRecords: change both together.
+
+      demand_lag1..3:          units sold 1, 2, 3 months ago (0 before the first sale)
+      demand_mean6:            mean monthly units over the previous `long_window` months that exist (none yet -> 0)
+      months_since_first_sale: 0 in the month of the first sale
+      active_share3:           share of the previous `activity_window` existing months with any sale (none yet -> 0)
+    """
+    grouped = table.groupby("product_id")[config.TARGET]
+    prior = grouped.shift(1)
+    product = table["product_id"]
+
+    def rolling_mean(series: pd.Series, window: int) -> pd.Series:
+        return series.groupby(product).rolling(window, min_periods=1).mean().reset_index(level=0, drop=True)
+
+    out = table.copy()
+    for lag in (1, 2, 3):
+        out[f"demand_lag{lag}"] = grouped.shift(lag).fillna(0.0)
+    out["demand_mean6"] = rolling_mean(prior, long_window).fillna(0.0)
+    out["months_since_first_sale"] = table.groupby("product_id").cumcount().astype(float)
+    out["active_share3"] = rolling_mean((prior > 0).astype(float).where(prior.notna()), activity_window).fillna(0.0)
     return out
 
 

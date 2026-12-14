@@ -1,0 +1,82 @@
+{
+  "observed_on": [
+    "2026-11-04",
+    "2026-11-05"
+  ],
+  "pages_pairs_stored": 241,
+  "same_product_verified": 236,
+  "in_stock_at_both": 93,
+  "excluded_gap_over_50pct": 0,
+  "assumption": "+/-5% to 15%",
+  "all": {
+    "pairs": 93,
+    "median_gap_pct": 0.0,
+    "p25_pct": 0.0,
+    "p75_pct": 0.0,
+    "p90_pct": 3.3,
+    "identical_pct": 81.7,
+    "under_5_pct": 93.5,
+    "within_5_15_pct": 5.4,
+    "over_15_pct": 1.1
+  },
+  "citrus_cheaper_pct": 2.2,
+  "brain_cheaper_pct": 16.1,
+  "median_signed_pct": 0.0,
+  "by_category": {
+    "smartphones": {
+      "pairs": 8,
+      "median_gap_pct": 0.0,
+      "p25_pct": 0.0,
+      "p75_pct": 0.0,
+      "p90_pct": 0.0,
+      "identical_pct": 100.0,
+      "under_5_pct": 100.0,
+      "within_5_15_pct": 0.0,
+      "over_15_pct": 0.0
+    },
+    "laptops": {
+      "pairs": 24,
+      "median_gap_pct": 0.0,
+      "p25_pct": 0.0,
+      "p75_pct": 0.0,
+      "p90_pct": 0.0,
+      "identical_pct": 91.7,
+      "under_5_pct": 95.8,
+      "within_5_15_pct": 4.2,
+      "over_15_pct": 0.0
+    },
+    "tvs": {
+      "pairs": 12,
+      "median_gap_pct": 0.0,
+      "p25_pct": 0.0,
+      "p75_pct": 0.0,
+      "p90_pct": 0.0,
+      "identical_pct": 100.0,
+      "under_5_pct": 100.0,
+      "within_5_15_pct": 0.0,
+      "over_15_pct": 0.0
+    },
+    "monitors": {
+      "pairs": 18,
+      "median_gap_pct": 0.0,
+      "p25_pct": 0.0,
+      "p75_pct": 1.9,
+      "p90_pct": 4.7,
+      "identical_pct": 55.6,
+      "under_5_pct": 94.4,
+      "within_5_15_pct": 0.0,
+      "over_15_pct": 5.6
+    },
+    "headphones": {
+      "pairs": 31,
+      "median_gap_pct": 0.0,
+      "p25_pct": 0.0,
+      "p75_pct": 0.0,
+      "p90_pct": 5.7,
+      "identical_pct": 77.4,
+      "under_5_pct": 87.1,
+      "within_5_15_pct": 12.9,
+      "over_15_pct": 0.0
+    }
+  }
+}

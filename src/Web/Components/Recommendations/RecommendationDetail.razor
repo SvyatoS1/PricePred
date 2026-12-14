@@ -54,6 +54,15 @@
                 <p class="banner info" role="status"><span class="banner-icon" aria-hidden="true">ⓘ</span>Систему обмежень скоригувала ціну: @rec.GuardrailReason</p>
             }
 
+            @if (rec.BasePrice is { } basePrice && basePrice != product.CurrentPrice)
+            {
+                <p class="banner info" role="status">
+                    <span class="banner-icon" aria-hidden="true">ⓘ</span>
+                    <span>Ціну товару змінено після розрахунку рекомендації (була @Uk.Price(basePrice), зараз @Uk.Price(product.CurrentPrice)).
+                        Перед підтвердженням ціну буде перевірено щодо актуальної ціни.</span>
+                </p>
+            }
+
             <ConstraintBanner Info="_current.Explanation.Constraint" />
             <ShapChart Bars="_current.Explanation.Shap" />
 
@@ -173,7 +182,8 @@
             var result = await action();
             if (result.Succeeded)
             {
-                _message = (true, result.Kind, $"{successText} Нова ціна: {Uk.Price(result.NewPrice ?? 0)}.");
+                var sync = result.DynamicsPushQueued ? " Її буде передано в ERP." : "";
+                _message = (true, result.Kind, $"{successText} Нова ціна: {Uk.Price(result.NewPrice ?? 0)}.{sync}");
                 _notice = null;
                 await LoadAsync();            // the recommendation just left the queue; refresh product price and state
                 await OnDecided.InvokeAsync();

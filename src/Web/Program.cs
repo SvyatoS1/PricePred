@@ -3,6 +3,8 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.EntityFrameworkCore;
 using PricePred.Application.Common.Interfaces;
 using PricePred.Infrastructure;
+using PricePred.Infrastructure.Erp;
+using PricePred.Infrastructure.Identity;
 using PricePred.Infrastructure.Jobs;
 using PricePred.Infrastructure.Persistence;
 using PricePred.Infrastructure.Seeding;
@@ -10,11 +12,14 @@ using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using PricePred.Web.Auth;
 using PricePred.Web.Components;
 using PricePred.Web.Dashboard;
+using PricePred.Web.Hosting;
 using PricePred.Web.Hubs;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -24,6 +29,7 @@ builder.Services.AddBackgroundJobs(builder.Configuration);
 builder.Services.AddSingleton<RecalculationEvents>();
 builder.Services.AddSingleton<IRecalculationNotifier, SignalRRecalculationNotifier>();
 builder.Services.AddScoped<IDashboardService, DashboardService>();
+builder.Services.AddScoped<IAdminService, AdminService>();
 builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddScoped<AuthenticationStateProvider, RevalidatingAuthenticationStateProvider>();
 
@@ -75,9 +81,50 @@ builder.Services
             else ctx.Response.Redirect(ctx.RedirectUri);
             return Task.CompletedTask;
         };
-        o.Events.OnRedirectToAccessDenied = ctx => { ctx.Response.StatusCode = StatusCodes.Status403Forbidden; return Task.CompletedTask; };
+        o.Events.OnRedirectToAccessDenied = async ctx =>
+        {
+            ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+            if (IsMachineRoute(ctx.Request.Path)) return;
+            ctx.Response.ContentType = "text/html; charset=utf-8";
+            await ctx.Response.WriteAsync(AccessDeniedPage.Html);
+        };
+        // A cookie lives for hours; deactivating a user, changing their role or resetting their password must not have to wait
+        // for it to expire. One primary-key lookup per request (static files never get here).
+        o.Events.OnValidatePrincipal = async ctx =>
+        {
+            var authenticator = ctx.HttpContext.RequestServices.GetRequiredService<IUserAuthenticator>();
+            if (ctx.Principal is null || !await AuthPrincipal.IsCurrentAsync(ctx.Principal, authenticator, ctx.HttpContext.RequestAborted))
+            {
+                ctx.RejectPrincipal();
+                await ctx.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            }
+        };
     });
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(o =>
+{
+    // Secure by default: every endpoint needs a signed-in user unless it explicitly allows anonymous access (login, logout,
+    // health, the error page). A new endpoint someone forgets to annotate is therefore closed, not open.
+    o.FallbackPolicy = new AuthorizationPolicyBuilder()
+        .RequireAssertion(ctx => ctx.User.Identity?.IsAuthenticated == true || PublicFrameworkPaths.Allows(ctx.Resource as HttpContext))
+        .Build();
+    o.AddPolicy(AuthPrincipal.AdministratorsPolicy, p => p.RequireRole(nameof(PricePred.Domain.Enums.UserRole.Administrator)));
+});
+
+// Behind a TLS-terminating reverse proxy the app must learn the client's address (per-address login limit) and the original
+// scheme (Secure cookie, HSTS) from X-Forwarded-*. Only proxies listed here are believed: trusting the headers from anyone
+// would let a client pick its own address and walk around the login limit.
+var forwarding = ReverseProxySettings.Read(builder.Configuration);
+if (forwarding is not null)
+{
+    builder.Services.Configure<ForwardedHeadersOptions>(o =>
+    {
+        o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+        o.KnownProxies.Clear();
+        o.KnownNetworks.Clear();
+        foreach (var proxy in forwarding.Proxies) o.KnownProxies.Add(proxy);
+        foreach (var network in forwarding.Networks) o.KnownNetworks.Add(network);
+    });
+}
 builder.Services.AddControllers().AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
 builder.Services.AddSignalR();
 builder.Services.AddRazorComponents().AddInteractiveServerComponents()
@@ -130,14 +177,29 @@ if (seedIndex >= 0)
     return;
 }
 
+// `dotnet run --project src/Web -- --reset-password <email>`: the way back in when nobody can sign in. Prints a new temporary
+// password once, then exits.
+var resetIndex = Array.IndexOf(args, "--reset-password");
+if (resetIndex >= 0)
+{
+    using var scope = app.Services.CreateScope();
+    var temporary = await PasswordRecovery.ResetAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), args.ElementAtOrDefault(resetIndex + 1));
+    Console.WriteLine(temporary is null ? "No user with that email. Usage: --reset-password <email>" : $"Temporary password: {temporary}");
+    Environment.ExitCode = temporary is null ? 1 : 0;
+    return;
+}
+
 if (builder.Configuration.GetValue("Hangfire:Enabled", true))
 {
     DependencyInjection.ScheduleRecurringJobs(app.Services.GetRequiredService<IRecurringJobManager>(), builder.Configuration);
 }
 
+if (forwarding is not null) app.UseForwardedHeaders();   // first: everything after it sees the real client and scheme
+
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
+    app.UseHsts();   // sent on HTTPS responses only (directly or via a trusted proxy)
 }
 
 app.UseStaticFiles();
@@ -162,14 +224,49 @@ app.MapPost("/auth/logout", async (HttpContext ctx, IAntiforgery antiforgery) =>
 app.MapGet("/health", async (AppDbContext db, CancellationToken ct) =>
     await db.Database.CanConnectAsync(ct)
         ? Results.Ok(new { status = "healthy" })
-        : Results.Json(new { status = "database unreachable" }, statusCode: StatusCodes.Status503ServiceUnavailable));
+        : Results.Json(new { status = "database unreachable" }, statusCode: StatusCodes.Status503ServiceUnavailable))
+    .AllowAnonymous();   // probes (docker compose, load balancers) carry no cookie
 
-if (app.Environment.IsDevelopment() && builder.Configuration.GetValue("Hangfire:Enabled", true))
+if (builder.Configuration.GetValue("Hangfire:Enabled", true))
 {
-    // Development only: there is no authentication yet, so neither the dashboard nor the trigger may be exposed elsewhere.
-    app.UseHangfireDashboard("/hangfire");
-    app.MapPost("/dev/recalculate", (IBackgroundJobClient jobs) =>
-        Results.Accepted(value: new { jobId = jobs.Enqueue<PriceRecalculationJob>(j => j.RunAsync(CancellationToken.None)) }));
+    // Background jobs (recalculation, Dynamics import and delivery, with "trigger now" and their history): administrators only.
+    // Hangfire's own filter (local requests only) is replaced by the app's role policy.
+    app.MapHangfireDashboard("/hangfire", new DashboardOptions
+    {
+        Authorization = Array.Empty<Hangfire.Dashboard.IDashboardAuthorizationFilter>(),
+        AppPath = "/",
+        DashboardTitle = "PricePred — фонові завдання",
+    }).RequireAuthorization(AuthPrincipal.AdministratorsPolicy);
+}
+
+if (app.Environment.IsDevelopment())
+{
+    // Development-only shortcuts, deliberately without sign-in so they can be driven by curl. Production equivalents are the
+    // administrators' /hangfire dashboard and /api/admin/jobs/*. They never exist outside Development.
+    var dev = app.MapGroup("/dev").AllowAnonymous();
+    if (builder.Configuration.GetValue("Hangfire:Enabled", true))
+    {
+        dev.MapPost("/recalculate", (IBackgroundJobClient jobs) =>
+            Results.Accepted(value: new { jobId = jobs.Enqueue<PriceRecalculationJob>(j => j.RunAsync(CancellationToken.None)) }));
+        dev.MapPost("/dynamics/import", (IBackgroundJobClient jobs) =>
+            Results.Accepted(value: new { jobId = jobs.Enqueue<DynamicsPriceImportJob>(j => j.RunAsync(CancellationToken.None)) }));
+    }
+
+    // Demo controls for the imitation of the ERP (they do nothing against a real system):
+    // make it unreachable, or change a price "in headquarters" so the next import picks it up.
+    dev.MapPost("/dynamics/outage", (bool enabled, IServiceProvider services) =>
+    {
+        if (services.GetService<MockErpClient>() is not { } mock) return Results.NotFound(new { reason = "Erp:Mode is not Mock." });
+        mock.SimulateOutage = enabled;
+        return Results.Ok(new { simulatedOutage = enabled });
+    });
+    dev.MapPost("/dynamics/price", (string externalId, decimal price, IServiceProvider services) =>
+    {
+        if (services.GetService<MockErpClient>() is not { } mock) return Results.NotFound(new { reason = "Erp:Mode is not Mock." });
+        if (string.IsNullOrWhiteSpace(externalId) || price <= 0m) return Results.BadRequest(new { reason = "externalId and a positive price are required." });
+        mock.SetPrice(externalId, price);
+        return Results.Ok(new { externalId, price });
+    });
 }
 
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();

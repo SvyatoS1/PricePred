@@ -1,0 +1,478 @@
+{
+  "seeds": [
+    1,
+    2,
+    3
+  ],
+  "accuracy": {
+    "RF production (7)": {
+      "val_mae": 1.9814525718730944,
+      "val_rmse": 3.8384228864509367,
+      "val_r2": 0.3532500376758699,
+      "val_wape_pct": 83.00932235421367,
+      "val_mape_pct_nonzero": 62.95388878287388,
+      "test_mae": 2.3053991922485477,
+      "test_rmse": 4.482746008023439,
+      "test_r2": 0.29540730206024834,
+      "test_wape_pct": 78.12616263643463,
+      "test_mape_pct_nonzero": 72.92817199304774,
+      "test_category_month_r2": 0.904739231119108
+    },
+    "RF +lags": {
+      "val_mae": 1.931706716831859,
+      "val_rmse": 3.700356974662945,
+      "val_r2": 0.39894876005713514,
+      "val_wape_pct": 80.92531097008028,
+      "val_mape_pct_nonzero": 64.76791386861707,
+      "test_mae": 2.1861969503219862,
+      "test_rmse": 4.280692355072632,
+      "test_r2": 0.3574933180137978,
+      "test_wape_pct": 74.08659596585771,
+      "test_mape_pct_nonzero": 68.0422971981477,
+      "test_category_month_r2": 0.9140035825510787
+    },
+    "RF +lags+market": {
+      "val_mae": 1.929854765198835,
+      "val_rmse": 3.7164589748814216,
+      "val_r2": 0.393703400100934,
+      "val_wape_pct": 80.84772685210929,
+      "val_mape_pct_nonzero": 64.56995711969485,
+      "test_mae": 2.179241091855882,
+      "test_rmse": 4.2826069866513174,
+      "test_r2": 0.35691816822751826,
+      "test_wape_pct": 73.85087343605635,
+      "test_mape_pct_nonzero": 68.04885538752627,
+      "test_category_month_r2": 0.9042364909629205
+    },
+    "RF +lags+market+real": {
+      "val_mae": 1.9339393678984111,
+      "val_rmse": 3.6995529388324364,
+      "val_r2": 0.39920998527275414,
+      "val_wape_pct": 81.01884379277747,
+      "val_mape_pct_nonzero": 64.87371392033748,
+      "test_mae": 2.16867602979655,
+      "test_rmse": 4.279802706642102,
+      "test_r2": 0.35775773485534285,
+      "test_wape_pct": 73.49284097057848,
+      "test_mape_pct_nonzero": 67.36782113761274,
+      "test_category_month_r2": 0.9033322331437817
+    },
+    "RF all, log target": {
+      "val_mae": 1.8335856489803792,
+      "val_rmse": 3.8974657107106796,
+      "val_r2": 0.3332071038454476,
+      "val_wape_pct": 76.81470874490383,
+      "val_mape_pct_nonzero": 57.183634010579176,
+      "test_mae": 2.1016438008515155,
+      "test_rmse": 4.439765503249245,
+      "test_r2": 0.3088515530361328,
+      "test_wape_pct": 71.22122968605527,
+      "test_mape_pct_nonzero": 56.77962219868033,
+      "test_category_month_r2": 0.6898479607012296
+    },
+    "RF all, level-scaled target": {
+      "val_mae": 1.951160587726111,
+      "val_rmse": 3.7940489772882997,
+      "val_r2": 0.3681185431621505,
+      "val_wape_pct": 81.74029522103899,
+      "val_mape_pct_nonzero": 64.53241000285244,
+      "test_mae": 2.331216299586099,
+      "test_rmse": 4.932843843608829,
+      "test_r2": 0.14679363465635223,
+      "test_wape_pct": 79.00106167059648,
+      "test_mape_pct_nonzero": 73.92808614049812,
+      "test_category_month_r2": 0.8525895406475955
+    },
+    "(reference) gradient boosting, all features": {
+      "val_mae": NaN,
+      "val_rmse": NaN,
+      "val_r2": NaN,
+      "val_wape_pct": NaN,
+      "val_mape_pct_nonzero": NaN,
+      "test_mae": 2.1513374664674543,
+      "test_rmse": 4.48905602543963,
+      "test_r2": 0.2933947170891292,
+      "test_wape_pct": 72.90526575883831,
+      "test_mape_pct_nonzero": 60.09939297797998,
+      "test_category_month_r2": NaN
+    }
+  },
+  "importances": {
+    "lag1": 0.3920836747357507,
+    "historical_avg_demand": 0.16881958983941114,
+    "mean6": 0.07310055478200247,
+    "stock_level": 0.04109615594682843,
+    "share_of_category": 0.033906422264443695,
+    "description_len": 0.025115146556775103,
+    "lag3": 0.02475462742061235,
+    "category_lag1": 0.021733262876212137,
+    "volume_cm3": 0.021489953983004274,
+    "review_count": 0.020193112863205187,
+    "weight_g": 0.017912755042647995,
+    "historical_avg_price": 0.01743989684362544
+  },
+  "price_response": {
+    "variation": {
+      "months_with_change_over_1pct": 0.2885144429160935,
+      "months_with_change_over_5pct": 0.19411966987620358,
+      "median_abs_change": 0.0
+    },
+    "overall": -0.9563797039451991,
+    "se": 0.18987326915509636,
+    "rows": 6618,
+    "test_months": -1.4024539405019558,
+    "test_se": 0.16383607366442726,
+    "test_rows": 6930,
+    "first_difference": -0.8539181359834185,
+    "per_category": {
+      "agro_industry_and_commerce": {
+        "raw": NaN,
+        "se": Infinity,
+        "rows": 12,
+        "shrunk": -0.9563797039451991
+      },
+      "air_conditioning": {
+        "raw": NaN,
+        "se": Infinity,
+        "rows": 5,
+        "shrunk": -0.9563797039451991
+      },
+      "audio": {
+        "raw": -5.6305554569088,
+        "se": 0.4265893292246278,
+        "rows": 30,
+        "shrunk": -3.6614774293730132
+      },
+      "auto": {
+        "raw": -0.05280039810334576,
+        "se": 0.7902983012607835,
+        "rows": 160,
+        "shrunk": -0.6980876706414748
+      },
+      "baby": {
+        "raw": -1.6156026037450417,
+        "se": 0.6797377500495353,
+        "rows": 209,
+        "shrunk": -1.1878343075597335
+      },
+      "bed_bath_table": {
+        "raw": -1.9518348153037128,
+        "se": 0.4990041276570443,
+        "rows": 716,
+        "shrunk": -1.4550995930908266
+      },
+      "books_general_interest": {
+        "raw": NaN,
+        "se": Infinity,
+        "rows": 18,
+        "shrunk": -0.9563797039451991
+      },
+      "cds_dvds_musicals": {
+        "raw": NaN,
+        "se": Infinity,
+        "rows": 5,
+        "shrunk": -0.9563797039451991
+      },
+      "christmas_supplies": {
+        "raw": NaN,
+        "se": Infinity,
+        "rows": 3,
+        "shrunk": -0.9563797039451991
+      },
+      "computers": {
+        "raw": NaN,
+        "se": Infinity,
+        "rows": 16,
+        "shrunk": -0.9563797039451991
+      },
+      "computers_accessories": {
+        "raw": -1.1412362153222446,
+        "se": 0.4203745279948444,
+        "rows": 452,
+        "shrunk": -1.0646818625116765
+      },
+      "consoles_games": {
+        "raw": -1.7224854396462475,
+        "se": 1.423152697490402,
+        "rows": 63,
+        "shrunk": -1.0405536943763387
+      },
+      "construction_tools_construction": {
+        "raw": NaN,
+        "se": Infinity,
+        "rows": 14,
+        "shrunk": -0.9563797039451991
+      },
+      "construction_tools_lights": {
+        "raw": NaN,
+        "se": Infinity,
+        "rows": 5,
+        "shrunk": -0.9563797039451991
+      },
+      "cool_stuff": {
+        "raw": -0.4612162321317315,
+        "se": 1.066308047187941,
+        "rows": 345,
+        "shrunk": -0.8671297248843044
+      },
+      "costruction_tools_garden": {
+        "raw": NaN,
+        "se": Infinity,
+        "rows": 8,
+        "shrunk": -0.9563797039451991
+      },
+      "costruction_tools_tools": {
+        "raw": NaN,
+        "se": Infinity,
+        "rows": 7,
+        "shrunk": -0.9563797039451991
+      },
+      "drinks": {
+        "raw": NaN,
+        "se": Infinity,
+        "rows": 11,
+        "shrunk": -0.9563797039451991
+      },
+      "electronics": {
+        "raw": -0.683460953590513,
+        "se": 0.601442583586968,
+        "rows": 191,
+        "shrunk": -0.8448446594705769
+      },
+      "fashion_bags_accessories": {
+        "raw": -0.7955146149381834,
+        "se": 0.36860755583328536,
+        "rows": 136,
+        "shrunk": -0.8521577826516089
+      },
+      "fashion_male_clothing": {
+        "raw": NaN,
+        "se": Infinity,
+        "rows": 6,
+        "shrunk": -0.9563797039451991
+      },
+      "fashion_shoes": {
+        "raw": NaN,
+        "se": Infinity,
+        "rows": 5,
+        "shrunk": -0.9563797039451991
+      },
+      "fashion_underwear_beach": {
+        "raw": NaN,
+        "se": Infinity,
+        "rows": 7,
+        "shrunk": -0.9563797039451991
+      },
+      "fixed_telephony": {
+        "raw": NaN,
+        "se": Infinity,
+        "rows": 24,
+        "shrunk": -0.9563797039451991
+      },
+      "flowers": {
+        "raw": NaN,
+        "se": Infinity,
+        "rows": 2,
+        "shrunk": -0.9563797039451991
+      },
+      "food": {
+        "raw": NaN,
+        "se": Infinity,
+        "rows": 19,
+        "shrunk": -0.9563797039451991
+      },
+      "food_drink": {
+        "raw": NaN,
+        "se": Infinity,
+        "rows": 18,
+        "shrunk": -0.9563797039451991
+      },
+      "furniture_decor": {
+        "raw": -1.098288746280529,
+        "se": 0.8137017468543183,
+        "rows": 472,
+        "shrunk": -0.9952754948682694
+      },
+      "furniture_living_room": {
+        "raw": 1.6018205479190881,
+        "se": 3.033204402127036,
+        "rows": 43,
+        "shrunk": -0.8887048043006909
+      },
+      "furniture_mattress_and_upholstery": {
+        "raw": NaN,
+        "se": Infinity,
+        "rows": 2,
+        "shrunk": -0.9563797039451991
+      },
+      "garden_tools": {
+        "raw": -2.7271120444630177,
+        "se": 1.3543825574558883,
+        "rows": 179,
+        "shrunk": -1.1687637261041375
+      },
+      "health_beauty": {
+        "raw": -0.7470238460080295,
+        "se": 0.5438300754468268,
+        "rows": 506,
+        "shrunk": -0.8604770853393056
+      },
+      "home_appliances": {
+        "raw": NaN,
+        "se": Infinity,
+        "rows": 23,
+        "shrunk": -0.9563797039451991
+      },
+      "home_appliances_2": {
+        "raw": NaN,
+        "se": Infinity,
+        "rows": 9,
+        "shrunk": -0.9563797039451991
+      },
+      "home_comfort_2": {
+        "raw": NaN,
+        "se": Infinity,
+        "rows": 9,
+        "shrunk": -0.9563797039451991
+      },
+      "home_confort": {
+        "raw": NaN,
+        "se": Infinity,
+        "rows": 16,
+        "shrunk": -0.9563797039451991
+      },
+      "home_construction": {
+        "raw": NaN,
+        "se": Infinity,
+        "rows": 4,
+        "shrunk": -0.9563797039451991
+      },
+      "housewares": {
+        "raw": -1.3882458699433986,
+        "se": 0.4757618421220193,
+        "rows": 352,
+        "shrunk": -1.1830338306645656
+      },
+      "industry_commerce_and_business": {
+        "raw": NaN,
+        "se": Infinity,
+        "rows": 3,
+        "shrunk": -0.9563797039451991
+      },
+      "kitchen_dining_laundry_garden_furniture": {
+        "raw": NaN,
+        "se": Infinity,
+        "rows": 13,
+        "shrunk": -0.9563797039451991
+      },
+      "luggage_accessories": {
+        "raw": -1.9837179818035147,
+        "se": 0.5294409910726091,
+        "rows": 92,
+        "shrunk": -1.4406919983723203
+      },
+      "market_place": {
+        "raw": 0.5314451650102913,
+        "se": 0.6365189295207909,
+        "rows": 31,
+        "shrunk": -0.3886431345298226
+      },
+      "musical_instruments": {
+        "raw": NaN,
+        "se": Infinity,
+        "rows": 25,
+        "shrunk": -0.9563797039451991
+      },
+      "office_furniture": {
+        "raw": -2.2681292322458946,
+        "se": 1.1364874070005258,
+        "rows": 203,
+        "shrunk": -1.1691045422153787
+      },
+      "perfumery": {
+        "raw": -0.8837145764578971,
+        "se": 0.4347458611824967,
+        "rows": 240,
+        "shrunk": -0.9149990254794619
+      },
+      "pet_shop": {
+        "raw": -0.003120612719978844,
+        "se": 1.3648047436595114,
+        "rows": 95,
+        "shrunk": -0.8435782288014804
+      },
+      "signaling_and_security": {
+        "raw": NaN,
+        "se": Infinity,
+        "rows": 3,
+        "shrunk": -0.9563797039451991
+      },
+      "small_appliances": {
+        "raw": -1.5380470990916448,
+        "se": 0.8778022091118297,
+        "rows": 52,
+        "shrunk": -1.098870264231718
+      },
+      "sports_leisure": {
+        "raw": -0.3653525566570737,
+        "se": 0.6077444063635314,
+        "rows": 545,
+        "shrunk": -0.7178134517951382
+      },
+      "stationery": {
+        "raw": 0.020759522128267937,
+        "se": 1.106730301528543,
+        "rows": 144,
+        "shrunk": -0.790746262019867
+      },
+      "tablets_printing_image": {
+        "raw": NaN,
+        "se": Infinity,
+        "rows": 22,
+        "shrunk": -0.9563797039451991
+      },
+      "telephony": {
+        "raw": -0.4185389362208904,
+        "se": 0.4442844704024089,
+        "rows": 288,
+        "shrunk": -0.6558352450799032
+      },
+      "toys": {
+        "raw": -1.4925772314730867,
+        "se": 1.2005401402270002,
+        "rows": 298,
+        "shrunk": -1.0356380549873858
+      },
+      "unknown": {
+        "raw": -0.5305081227112884,
+        "se": 1.435823832511304,
+        "rows": 64,
+        "shrunk": -0.9103214099935955
+      },
+      "watches_gifts": {
+        "raw": -1.2499084886870322,
+        "se": 0.47085326084996376,
+        "rows": 398,
+        "shrunk": -1.1119484163528286
+      }
+    }
+  },
+  "recommendations": {
+    "measured elasticity, current costs (50-75% of price)": {
+      "upper_edge_pct": 99.47807933194154,
+      "lower_edge_pct": 0.31315240083507306,
+      "interior_pct": 0.20876826722338204,
+      "raise_pct": 99.47807933194154,
+      "lower_pct": 0.5219206680584552,
+      "median_change_pct": 10.000000000000009
+    },
+    "measured elasticity, cost 75-85% of price": {
+      "upper_edge_pct": 99.68684759916492,
+      "lower_edge_pct": 0.0,
+      "interior_pct": 0.31315240083507306,
+      "raise_pct": 100.0,
+      "lower_pct": 0.0,
+      "median_change_pct": 10.000000000000009
+    }
+  }
+}

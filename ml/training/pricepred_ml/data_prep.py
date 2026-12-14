@@ -33,6 +33,7 @@ def build_monthly_panel(sales: pd.DataFrame, min_units: int = config.MIN_UNITS_P
     """
     Monthly demand per product, including zero-sale months between a product's first and last sale.
     Price is the month's mean realised price, carried forward through zero-sale months.
+    demand_last_7_days: units sold in the config.RECENT_DAYS days before the month starts (0 in a product's first month).
     """
     units = sales.groupby("product_id").size()
     sales = sales[sales["product_id"].isin(units[units >= min_units].index)].copy()
@@ -59,7 +60,24 @@ def build_monthly_panel(sales: pd.DataFrame, min_units: int = config.MIN_UNITS_P
 
     category = sales.groupby("product_id")["category"].agg(lambda s: s.mode().iat[0])
     panel["category"] = panel["product_id"].map(category)
+    panel["demand_last_7_days"] = recent_units(sales, panel)
     return panel
+
+
+def recent_units(sales: pd.DataFrame, panel: pd.DataFrame, days: int = config.RECENT_DAYS) -> pd.Series:
+    """
+    For each panel row, the units the product sold in [period - days, period): the days just before the month starts.
+    Only sales before the month count, so the feature never sees the month it describes. Aligned to `panel`'s index.
+    """
+    frame = pd.DataFrame({
+        "product_id": sales["product_id"].to_numpy(),
+        "period": (sales["period"] + pd.offsets.MonthBegin(1)).to_numpy(),   # the month these days lead into
+        "purchased_at": sales["purchased_at"].to_numpy(),
+    })
+    recent = frame[frame["purchased_at"] >= frame["period"] - pd.Timedelta(days=days)]
+    counts = recent.groupby(["product_id", "period"]).size().rename("units").reset_index()
+    keyed = panel[["product_id", "period"]].merge(counts, on=["product_id", "period"], how="left")
+    return pd.Series(keyed["units"].fillna(0).astype(float).to_numpy(), index=panel.index)
 
 
 def temporal_split_cutoff(periods: pd.Series, train_fraction: float = config.TRAIN_FRACTION) -> pd.Timestamp:

@@ -1,3 +1,5 @@
+using PricePred.Application.Common.Models;
+
 namespace PricePred.Application.Pricing;
 
 /// <summary>
@@ -21,7 +23,7 @@ public sealed class FeatureVectorBuilder
 
     public float[] Build(
         decimal price, decimal competitorPrice, DateOnly date, float stockLevel, string category,
-        decimal historicalAvgPrice, float historicalAvgDemand)
+        decimal historicalAvgPrice, float historicalAvgDemand, PastSales pastSales)
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(price, 0m);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(competitorPrice, 0m);
@@ -29,6 +31,7 @@ public sealed class FeatureVectorBuilder
         ArgumentNullException.ThrowIfNull(category);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(historicalAvgPrice, 0m);
         ArgumentOutOfRangeException.ThrowIfNegative(historicalAvgDemand);
+        ArgumentNullException.ThrowIfNull(pastSales);
 
         var vector = new float[FeatureVector.Length];
         vector[FeatureVector.PriceIndex] = (float)price;
@@ -38,6 +41,13 @@ public sealed class FeatureVectorBuilder
         vector[FeatureVector.CategoryIndex] = EncodeCategory(category);
         vector[FeatureVector.HistoricalAvgPriceIndex] = (float)historicalAvgPrice;
         vector[FeatureVector.HistoricalAvgDemandIndex] = historicalAvgDemand;
+        vector[FeatureVector.DemandLag1Index] = pastSales.Lag1;
+        vector[FeatureVector.DemandLag2Index] = pastSales.Lag2;
+        vector[FeatureVector.DemandLag3Index] = pastSales.Lag3;
+        vector[FeatureVector.DemandMean6Index] = pastSales.Mean6;
+        vector[FeatureVector.MonthsSinceFirstSaleIndex] = pastSales.MonthsSinceFirstSale;
+        vector[FeatureVector.ActiveShare3Index] = pastSales.ActiveShare3;
+        vector[FeatureVector.DemandLast7DaysIndex] = pastSales.UnitsLast7Days;
         return vector;
     }
 

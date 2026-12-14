@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+    branches: [develop, main, "feature/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dotnet:
+    name: .NET build and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - run: dotnet restore PricePred.sln
+
+      # Warnings are errors (Directory.Build.props), so this also enforces a warning-free build.
+      - run: dotnet build PricePred.sln --no-restore -c Release
+
+      # Includes the integration tests: Testcontainers starts timescale/timescaledb:2.30.2-pg16 on the runner's Docker,
+      # and the ONNX model they load is tracked in ml/models.
+      - run: dotnet test PricePred.sln --no-build -c Release --logger trx --results-directory TestResults
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: dotnet-test-results
+          path: TestResults
+
+  python:
+    name: Python training pipeline tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: ml/training
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: ml/training/requirements.txt
+
+      - run: python -m pip install -r requirements.txt
+
+      # Synthetic data only: the Olist dataset is not needed (and not in the repository).
+      - run: python -m pytest tests -q
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build --tag pricepred:ci .

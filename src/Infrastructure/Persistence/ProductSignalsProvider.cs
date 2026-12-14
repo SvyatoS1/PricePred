@@ -7,10 +7,12 @@ using PricePred.Domain.Entities;
 namespace PricePred.Infrastructure.Persistence;
 
 /// <summary>
-/// Computes the market/stock inputs for the whole catalog with two set-based queries (no per-product round-trips):
+/// Computes the market/stock/history inputs for the whole catalog with set-based queries (no per-product round-trips):
 ///  - competitor price: mean of each competitor's most recent observation inside the lookback window;
 ///  - stock level: <see cref="StockProxy"/> over the trailing three full calendar months of sales,
-///    exactly the window the model was trained with (previous 3 months, current month excluded).
+///    exactly the window the model was trained with (previous 3 months, current month excluded);
+///  - past sales: units per calendar month over the previous six months, the units of the seven days before the month
+///    starts, and each product's first sale. These must match add_lag_features and data_prep.recent_units in ml/training.
 /// </summary>
 internal sealed class ProductSignalsProvider(AppDbContext db) : IProductSignalsProvider
 {
@@ -52,6 +54,26 @@ internal sealed class ProductSignalsProvider(AppDbContext db) : IProductSignalsP
             WHERE EXISTS (SELECT 1 FROM "SalesRecords" s WHERE s."ProductId" = u.id AND s."SaleDate" < {windowStart})
             """).ToListAsync(ct)).Select(r => r.ProductId).ToHashSet();
 
+        // Bounded by the longest feature's window, so this also stays independent of how much history exists.
+        // The recent days lie inside the previous month (7 < 28), so the same scan counts them.
+        var pastFrom = monthStart.AddMonths(-FeatureVector.LongHistoryMonths);
+        var recentFrom = monthStart.AddDays(-FeatureVector.RecentDays);
+        var monthly = (await db.Database.SqlQuery<MonthlyUnitsRow>($"""
+            SELECT "ProductId", date_trunc('month', "SaleDate", 'UTC') AS "Month", SUM("Quantity")::bigint AS "Units",
+                   COALESCE(SUM("Quantity") FILTER (WHERE "SaleDate" >= {recentFrom}), 0)::bigint AS "RecentUnits"
+            FROM "SalesRecords"
+            WHERE "ProductId" = ANY({ids}) AND "SaleDate" >= {pastFrom} AND "SaleDate" < {monthStart}
+            GROUP BY 1, 2
+            """).ToListAsync(ct)).ToLookup(r => r.ProductId);
+
+        // The earliest row per product is an index probe per product (not an aggregate over the whole history).
+        var firstSale = await db.Database.SqlQuery<FirstSaleRow>($"""
+            SELECT u.id AS "ProductId", f."SaleDate" AS "FirstSale"
+            FROM unnest({ids}) AS u(id)
+            CROSS JOIN LATERAL (SELECT s."SaleDate" FROM "SalesRecords" s WHERE s."ProductId" = u.id AND s."SaleDate" < {monthStart}
+                                ORDER BY s."SaleDate" LIMIT 1) f
+            """).ToDictionaryAsync(r => r.ProductId, r => r.FirstSale, ct);
+
         var result = new Dictionary<Guid, ProductSignals>(products.Count);
         foreach (var product in products)
         {
@@ -64,7 +86,8 @@ internal sealed class ProductSignalsProvider(AppDbContext db) : IProductSignalsP
             decimal? historicalAvgPrice = row is { WindowUnits: > 0 } ? row.WindowRevenue / row.WindowUnits : null;
             result[product.Id] = new ProductSignals(
                 competitorPrice, StockProxy.Estimate(trailingMonthly), historicalAvgPrice,
-                (float)(trailingMonthly ?? ProductSignals.NoHistoryDemand));
+                (float)(trailingMonthly ?? ProductSignals.NoHistoryDemand),
+                PastSalesFrom(monthly[product.Id], firstSale.TryGetValue(product.Id, out var first) ? first : null, monthStart));
         }
         return result;
     }
@@ -83,6 +106,32 @@ internal sealed class ProductSignalsProvider(AppDbContext db) : IProductSignalsP
         return (double)window.WindowUnits / Math.Clamp(monthsOfHistory, 1, TrailingMonths);
     }
 
+    /// <summary>
+    /// Months before the first sale do not exist in training: they count as zero units for the lags, but are not part of the
+    /// mean or the active share. A product that stopped selling keeps its existing months, now with real zeros.
+    /// </summary>
+    internal static PastSales PastSalesFrom(IEnumerable<MonthlyUnitsRow> months, DateTime? firstSale, DateTime monthStart)
+    {
+        if (firstSale is not { } first) return PastSales.None;
+
+        var firstMonth = new DateTime(first.Year, first.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+        var age = (monthStart.Year - firstMonth.Year) * 12 + monthStart.Month - firstMonth.Month;
+        if (age <= 0) return PastSales.None;
+
+        var rows = months.ToList();
+        var units = rows.ToDictionary(m => (monthStart.Year - m.Month.Year) * 12 + monthStart.Month - m.Month.Month, m => m.Units);
+        float Ago(int n) => units.GetValueOrDefault(n);
+
+        var longWindow = Math.Min(age, FeatureVector.LongHistoryMonths);
+        var activityWindow = Math.Min(age, FeatureVector.ActivityMonths);
+        return new PastSales(
+            Ago(1), Ago(2), Ago(3),
+            Enumerable.Range(1, longWindow).Sum(Ago) / longWindow,
+            age,
+            Enumerable.Range(1, activityWindow).Count(n => Ago(n) > 0) / (float)activityWindow,
+            rows.Sum(m => m.RecentUnits));
+    }
+
     // Shapes for SqlQuery<T>: property names must match the column aliases above.
     internal sealed class CompetitorMeanRow
     {
@@ -95,6 +144,20 @@ internal sealed class ProductSignalsProvider(AppDbContext db) : IProductSignalsP
         public Guid ProductId { get; set; }
         public long WindowUnits { get; set; }
         public decimal WindowRevenue { get; set; }
+        public DateTime FirstSale { get; set; }
+    }
+
+    internal sealed class MonthlyUnitsRow
+    {
+        public Guid ProductId { get; set; }
+        public DateTime Month { get; set; }
+        public long Units { get; set; }
+        public long RecentUnits { get; set; }
+    }
+
+    internal sealed class FirstSaleRow
+    {
+        public Guid ProductId { get; set; }
         public DateTime FirstSale { get; set; }
     }
 

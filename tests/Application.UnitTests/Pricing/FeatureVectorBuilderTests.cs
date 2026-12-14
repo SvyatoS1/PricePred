@@ -1,3 +1,4 @@
+using PricePred.Application.Common.Models;
 using PricePred.Application.Pricing;
 
 namespace PricePred.Application.UnitTests.Pricing;
@@ -11,22 +12,24 @@ public class FeatureVectorBuilderTests
         categoryEncoding: new Dictionary<string, int> { ["health_beauty"] = 3, ["toys"] = 7, ["unknown"] = 9 });
 
     private static float[] Build(FeatureVectorBuilder b, string category = "toys", DateOnly? date = null, float stock = 42f) =>
-        b.Build(99.9m, 95.5m, date ?? Mar, stock, category, historicalAvgPrice: 97.25m, historicalAvgDemand: 6.5f);
+        b.Build(99.9m, 95.5m, date ?? Mar, stock, category, historicalAvgPrice: 97.25m, historicalAvgDemand: 6.5f,
+           pastSales: new PastSales(11f, 12f, 13f, 14.5f, 15f, 0.5f, 4f));
 
     [Fact]
     public void Build_ProducesFeaturesInContractOrder()
     {
-        // order: price, competitor_price, seasonality, stock_level, category_encoded, historical_avg_price, historical_avg_demand
+        // order: price, competitor_price, seasonality, stock_level, category_encoded, historical_avg_price, historical_avg_demand,
+        //        demand_lag1, demand_lag2, demand_lag3, demand_mean6, months_since_first_sale, active_share3, demand_last_7_days
         var v = Build(Builder());
 
-        Assert.Equal(new[] { 99.9f, 95.5f, 0.8f, 42f, 7f, 97.25f, 6.5f }, v);
+        Assert.Equal(new[] { 99.9f, 95.5f, 0.8f, 42f, 7f, 97.25f, 6.5f, 11f, 12f, 13f, 14.5f, 15f, 0.5f, 4f }, v);
     }
 
     [Fact]
     public void Build_VectorLengthMatchesFeatureContract()
     {
         Assert.Equal(FeatureVector.Length, Build(Builder()).Length);
-        Assert.Equal(7, FeatureVector.Length);
+        Assert.Equal(14, FeatureVector.Length);
     }
 
     [Fact]
@@ -75,13 +78,13 @@ public class FeatureVectorBuilderTests
     public void Build_InvalidInputs_Throw(double price, double competitor, float stock, double histPrice, float histDemand)
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => Builder().Build(
-            (decimal)price, (decimal)competitor, Mar, stock, "toys", (decimal)histPrice, histDemand));
+            (decimal)price, (decimal)competitor, Mar, stock, "toys", (decimal)histPrice, histDemand, PastSales.None));
     }
 
     [Fact]
     public void Build_ZeroHistoricalDemandIsValid_ARealZeroIsRealHistory()
     {
-        var v = Builder().Build(10m, 10m, Mar, 1f, "toys", 10m, 0f);
+        var v = Builder().Build(10m, 10m, Mar, 1f, "toys", 10m, 0f, PastSales.None);
 
         Assert.Equal(0f, v[FeatureVector.HistoricalAvgDemandIndex]);
     }

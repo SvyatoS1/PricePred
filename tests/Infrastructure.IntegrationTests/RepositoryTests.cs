@@ -85,6 +85,7 @@ public class RepositoryTests(DatabaseFixture db)
         var product = await AddProductAsync();
         var rec = Rec(product.Id, 105m, DateTime.UtcNow);
         rec.ConstraintBound = PriceBound.Upper;
+        rec.BasePrice = 98.7654m;
         await SaveAsync(rec);
 
         await using var verify = db.AppContext();
@@ -96,6 +97,7 @@ public class RepositoryTests(DatabaseFixture db)
         Assert.Equal(-1.2m, stored.ElasticityCoefficient);
         Assert.Equal("rf-v1-test", stored.ModelVersion);
         Assert.Equal(PriceBound.Upper, stored.ConstraintBound);
+        Assert.Equal(98.7654m, stored.BasePrice);   // the price it was calculated from, kept for audit
         Assert.True(stored.IsConstraintBinding);
         Assert.Contains("\"constraint\"", stored.ShapValuesJson);
     }
@@ -313,7 +315,7 @@ public class RepositoryTests(DatabaseFixture db)
         await SaveAsync(rec);
 
         await using (var ctx = db.AppContext())
-            Assert.True(await new PriceRecommendationRepository(ctx).TryDecideAsync(
+            Assert.Equal(DecisionResult.Applied, await new PriceRecommendationRepository(ctx).TryDecideAsync(
                 new DecisionRecord(product.Id, rec.Id, userId, 100m, AuditSource.Manager, null, DateTime.UtcNow, RecommendationStatus.ManuallyAdjusted)));
 
         await using var verify = db.AppContext();
@@ -359,7 +361,7 @@ public class RepositoryTests(DatabaseFixture db)
         {
             var ok = await new PriceRecommendationRepository(ctx).TryDecideAsync(
                 new DecisionRecord(product.Id, rec.Id, userId, 105m, AuditSource.Model, "rf-v1-test", at));
-            Assert.True(ok);
+            Assert.Equal(DecisionResult.Applied, ok);
         }
 
         await using var verify = db.AppContext();
@@ -380,13 +382,13 @@ public class RepositoryTests(DatabaseFixture db)
         var confirmedRec = Rec(product.Id, 105m, DateTime.UtcNow);
         await SaveAsync(confirmedRec);
         await using (var ctx = db.AppContext())
-            Assert.True(await new PriceRecommendationRepository(ctx).TryDecideAsync(
+            Assert.Equal(DecisionResult.Applied, await new PriceRecommendationRepository(ctx).TryDecideAsync(
                 new DecisionRecord(product.Id, confirmedRec.Id, userId, 105m, AuditSource.Model, "v", DateTime.UtcNow)));
 
         var manualRec = Rec(product.Id, 108m, DateTime.UtcNow.AddMinutes(1));
         await SaveAsync(manualRec);
         await using (var ctx = db.AppContext())
-            Assert.True(await new PriceRecommendationRepository(ctx).TryDecideAsync(
+            Assert.Equal(DecisionResult.Applied, await new PriceRecommendationRepository(ctx).TryDecideAsync(
                 new DecisionRecord(product.Id, manualRec.Id, userId, 103.5m, AuditSource.Manager, "v", DateTime.UtcNow, RecommendationStatus.ManuallyAdjusted)));
 
         await using var verify = db.AppContext();
@@ -423,7 +425,7 @@ public class RepositoryTests(DatabaseFixture db)
         {
             var ok = await new PriceRecommendationRepository(ctx).TryDecideAsync(
                 new DecisionRecord(product.Id, stale.Id, userId, 105m, AuditSource.Model, null, DateTime.UtcNow));
-            Assert.False(ok);
+            Assert.Equal(DecisionResult.NotAwaitingReview, ok);
         }
 
         await using var verify = db.AppContext();
@@ -460,7 +462,7 @@ public class RepositoryTests(DatabaseFixture db)
         var rec = Rec(product.Id, 105m, DateTime.UtcNow);
         await SaveAsync(rec);
 
-        async Task<bool> ConfirmAsync()
+        async Task<DecisionResult> ConfirmAsync()
         {
             await using var ctx = db.AppContext();
             return await new PriceRecommendationRepository(ctx).TryDecideAsync(
@@ -469,7 +471,7 @@ public class RepositoryTests(DatabaseFixture db)
 
         var results = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => ConfirmAsync()));
 
-        Assert.Equal(1, results.Count(r => r));
+        Assert.Equal(1, results.Count(r => r == DecisionResult.Applied));
         await using var verify = db.AppContext();
         Assert.Single(await verify.AuditLog.Where(a => a.ProductId == product.Id).ToListAsync());
     }

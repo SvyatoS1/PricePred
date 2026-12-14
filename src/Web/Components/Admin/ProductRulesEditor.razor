@@ -1,0 +1,273 @@
+@inject IAdminService Admin
+
+<section class="detail" aria-busy="@(_loading || _busy ? "true" : "false")">
+    @if (_loadError)
+    {
+        <p class="banner error" role="alert">
+            <span class="banner-icon" aria-hidden="true">✕</span><span>Не вдалося завантажити товар.</span>
+            <button type="button" class="btn" @onclick="LoadAsync">Повторити</button>
+        </p>
+    }
+    else if (_loading && _product is null)
+    {
+        <p class="muted">Завантаження…</p>
+    }
+    else if (_product is null)
+    {
+        <p class="banner warn" role="alert"><span class="banner-icon" aria-hidden="true">⚠</span>Товар не знайдено.</p>
+    }
+    else
+    {
+        <header class="detail-head">
+            <div>
+                <h2>@_product.Name</h2>
+                <p class="muted">Категорія: @_product.Category</p>
+            </div>
+            <a class="btn link" href="/products/@_product.Id/history">Історія змін</a>
+        </header>
+
+        <dl class="facts">
+            <div><dt>Поточна ціна</dt><dd class="strong">@Uk.Price(_product.CurrentPrice)</dd></div>
+            <div><dt>Ідентифікатор в ERP</dt><dd class="wrap">@(_product.ExternalId ?? "не пов'язаний")</dd></div>
+        </dl>
+        <p class="muted small">Поточну ціну тут не змінити: її змінюють лише рішення менеджерів та імпорт з ERP. Правила нижче визначають, які ціни дозволені.</p>
+
+        <form class="rules-form" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+            <div class="form-grid">
+                <RuleField Label="Собівартість" @bind-Value="Cost" Error="@ErrorFor(nameof(ProductRulesForm.Cost))" Disabled="_busy" />
+                <RuleField Label="Мінімальна ціна" @bind-Value="MinPrice" Error="@ErrorFor(nameof(ProductRulesForm.MinPrice))" Disabled="_busy" />
+                <RuleField Label="Максимальна ціна" @bind-Value="MaxPrice" Error="@ErrorFor(nameof(ProductRulesForm.MaxPrice))" Disabled="_busy" />
+                <RuleField Label="Мінімальна маржа" Suffix="%" @bind-Value="MinMargin" Error="@ErrorFor(nameof(ProductRulesForm.MinMarginPercent))" Disabled="_busy" />
+                <RuleField Label="Максимальна зміна за раз" Suffix="%" @bind-Value="MaxChange" Error="@ErrorFor(nameof(ProductRulesForm.MaxChangePercent))" Disabled="_busy" />
+            </div>
+
+            <label class="check">
+                <input type="checkbox" checked="@_form.IsActive" @onchange="OnActiveChanged" disabled="@_busy" />
+                Товар активний: бере участь у нічному перерахунку і показується в черзі рекомендацій
+            </label>
+
+            <fieldset class="emergency">
+                <legend>Аварійний дефіцит</legend>
+                <label class="check">
+                    <input type="checkbox" checked="@_form.IsEmergencyDeficit" @onchange="OnEmergencyChanged" disabled="@_busy" />
+                    Товару гостро бракує (наприклад, знищено склад): вища ціна має стримати ажіотажний попит
+                </label>
+                <p class="muted small">
+                    Поки режим увімкнено, максимальна зміна за раз подвоюється, ціна може перевищити максимальну до вказаної стелі,
+                    а ліміт падіння продажів не діє. Мінімальна маржа та мінімальна ціна не змінюються. Вимкніть режим, щойно постачання відновиться.
+                </p>
+                <div class="form-grid">
+                    <RuleField Label="Стеля під час дефіциту" Suffix="× макс. ціни" @bind-Value="EmergencyCeiling" Error="@ErrorFor(nameof(ProductRulesForm.EmergencyCeiling))" Disabled="_busy" />
+                </div>
+            </fieldset>
+
+            @if (_preview is { } preview)
+            {
+                @if (preview.Bounds.IsFeasible)
+                {
+                    <p class="preview" aria-live="polite">За цих правил ціну зараз можна встановити <strong>від @Uk.Price(preview.Bounds.Lower) до @Uk.Price(preview.Bounds.Upper)</strong>.</p>
+                }
+                else if (_form.IsActive)
+                {
+                    <div class="banner warn" role="status">
+                        <span class="banner-icon" aria-hidden="true">⚠</span>
+                        <div>
+                            За поточної ціни @Uk.Price(_product.CurrentPrice) ці правила суперечать одне одному: жодна ціна не задовольняє мінімальну маржу, максимальну зміну та діапазон цін одразу.
+                            Поки їх не виправлено, рекомендації для цього товару не можна буде підтвердити.
+                            <label class="check"><input type="checkbox" @bind="_confirmInfeasible" disabled="@_busy" /> Зберегти попри це</label>
+                        </div>
+                    </div>
+                }
+                @if (preview.CurrentPriceOutsideRange)
+                {
+                    <p class="banner info" role="status"><span class="banner-icon" aria-hidden="true">ⓘ</span>Поточна ціна @Uk.Price(_product.CurrentPrice) виходить за межі цього діапазону. Сама вона не зміниться: межі діятимуть для наступних рішень.</p>
+                }
+                @if (preview.CurrentMarginBelowFloor)
+                {
+                    <p class="banner info" role="status"><span class="banner-icon" aria-hidden="true">ⓘ</span>Маржа за поточною ціною нижча за цей мінімум: щоб його дотриматися, ціна має бути не нижчою за @Uk.Price(Math.Ceiling(preview.Bounds.MarginFloor * 100m) / 100m).</p>
+                }
+            }
+
+            <div class="form-actions">
+                <button type="submit" class="btn primary" disabled="@(!CanSave)">Зберегти правила</button>
+                <button type="button" class="btn" @onclick="ResetForm" disabled="@(_busy || !IsDirty)">Скасувати зміни</button>
+            </div>
+        </form>
+
+        @if (_message is { } message)
+        {
+            <div class="@("banner " + message.Kind)" role="@(message.Kind == "error" ? "alert" : "status")">
+                <span class="banner-icon" aria-hidden="true">@(message.Kind == "ok" ? "✓" : message.Kind == "error" ? "✕" : "ⓘ")</span>
+                <span>@message.Text</span>
+                @if (_conflict)
+                {
+                    <button type="button" class="btn" @onclick="LoadAsync">Оновити дані</button>
+                }
+                else if (_offerRecalculation)
+                {
+                    <button type="button" class="btn" @onclick="RecalculateAsync" disabled="@_busy">Перерахувати зараз</button>
+                }
+            </div>
+        }
+    }
+</section>
+
+@code {
+    private ProductListItem? _product;
+    private ProductRulesForm _form = new();
+    private IReadOnlyDictionary<string, string> _errors = new Dictionary<string, string>();
+    private ProductRules? _rules;
+    private RulesPreview? _preview;
+    private bool _loading = true;
+    private bool _loadError;
+    private bool _busy;
+    private bool _confirmInfeasible;
+    private bool _conflict;
+    private bool _offerRecalculation;
+    private (string Kind, string Text)? _message;
+    private Guid _loadedProductId;
+
+    [Parameter, EditorRequired] public Guid ProductId { get; set; }
+
+    /// <summary>Raised after the rules were saved, so the parent can refresh its list.</summary>
+    [Parameter] public EventCallback OnSaved { get; set; }
+
+    private string Cost { get => _form.Cost; set { _form.Cost = value; Recompute(); } }
+    private string MinPrice { get => _form.MinPrice; set { _form.MinPrice = value; Recompute(); } }
+    private string MaxPrice { get => _form.MaxPrice; set { _form.MaxPrice = value; Recompute(); } }
+    private string MinMargin { get => _form.MinMarginPercent; set { _form.MinMarginPercent = value; Recompute(); } }
+    private string MaxChange { get => _form.MaxChangePercent; set { _form.MaxChangePercent = value; Recompute(); } }
+    private string EmergencyCeiling { get => _form.EmergencyCeiling; set { _form.EmergencyCeiling = value; Recompute(); } }
+
+    private bool IsDirty => _product is not null && _rules != _product.Rules;
+
+    private bool NeedsConfirmation => _preview is { Bounds.IsFeasible: false } && _form.IsActive;
+
+    private bool CanSave => !_busy && _rules is not null && IsDirty && (!NeedsConfirmation || _confirmInfeasible);
+
+    private string? ErrorFor(string field) => _errors.TryGetValue(field, out var error) ? error : null;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (ProductId == _loadedProductId) return;
+        _loadedProductId = ProductId;
+        _product = null;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _loadError = false;
+        _message = null;
+        _conflict = false;
+        _offerRecalculation = false;
+        try
+        {
+            _product = await Admin.GetProductAsync(ProductId);
+            ResetForm();
+        }
+        catch (Exception)
+        {
+            _loadError = true;   // an unhandled exception here would tear down the whole circuit
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void ResetForm()
+    {
+        if (_product is not null) _form = ProductRulesForm.From(_product.Rules);
+        _confirmInfeasible = false;
+        Recompute();
+    }
+
+    private void OnActiveChanged(ChangeEventArgs e)
+    {
+        _form.IsActive = e.Value is true;
+        Recompute();
+    }
+
+    private void OnEmergencyChanged(ChangeEventArgs e)
+    {
+        _form.IsEmergencyDeficit = e.Value is true;
+        Recompute();
+    }
+
+    private void Recompute()
+    {
+        _rules = _form.TryBuild(out _errors);
+        _preview = _rules is not null && _product is not null ? RulesPreview.For(_rules, _product.CurrentPrice) : null;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (!CanSave || _rules is null || _product is null) return;
+
+        _busy = true;
+        _message = null;
+        _conflict = false;
+        _offerRecalculation = false;
+        try
+        {
+            var result = await Admin.SaveRulesAsync(_product.Id, _rules, _product.RulesVersion, _confirmInfeasible);
+            switch (result.Outcome)
+            {
+                case UpdateRulesOutcome.Updated:
+                    _product = _product with { Rules = _rules, RulesVersion = result.RulesVersion ?? _product.RulesVersion };
+                    ResetForm();
+                    _message = ("ok", "Правила збережено. Менеджери побачать нову перевірку одразу, а рекомендації зміняться після наступного перерахунку.");
+                    _offerRecalculation = true;
+                    await OnSaved.InvokeAsync();
+                    break;
+                case UpdateRulesOutcome.Unchanged:
+                    _message = ("info", "Правила вже такі: нічого не змінено.");
+                    break;
+                case UpdateRulesOutcome.Conflict:
+                    _message = ("error", "Інший адміністратор щойно змінив правила цього товару. Ваші зміни не збережено: оновіть дані та внесіть їх ще раз.");
+                    _conflict = true;
+                    break;
+                case UpdateRulesOutcome.NeedsConfirmation:
+                    _message = ("error", "За поточної ціни ці правила суперечать одне одному. Перевірте їх або підтвердьте збереження.");
+                    break;
+                case UpdateRulesOutcome.NotFound:
+                    _message = ("error", "Товар більше не існує.");
+                    break;
+                default:
+                    _message = ("error", "Сервер не прийняв ці значення. Перевірте поля форми.");
+                    break;
+            }
+        }
+        catch (Exception)
+        {
+            _message = ("error", "Не вдалося зберегти правила через помилку сервера. Спробуйте ще раз.");
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task RecalculateAsync()
+    {
+        _busy = true;
+        try
+        {
+            var queued = await Admin.QueueRecalculationAsync();
+            _offerRecalculation = false;
+            _message = queued
+                ? ("ok", "Перерахунок запущено. Черга рекомендацій оновиться сама, щойно він завершиться.")
+                : ("error", "На цьому екземплярі застосунку фонові завдання вимкнено, тож перерахунок не запущено.");
+        }
+        catch (Exception)
+        {
+            _message = ("error", "Не вдалося запустити перерахунок. Спробуйте ще раз.");
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

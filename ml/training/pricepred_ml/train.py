@@ -15,9 +15,25 @@ import numpy as np
 import sklearn
 from sklearn.ensemble import RandomForestRegressor
 
-from . import config, data_prep, evaluate, explain, export, features, synthetic
+from . import config, data_prep, elasticity, evaluate, explain, export, features, synthetic
 
-RF_PARAMS = dict(n_estimators=300, min_samples_leaf=10, max_features=0.6, n_jobs=-1, random_state=config.SEED)
+def monotonic_cst(constraints: dict[str, int] | None = None) -> list[int] | None:
+    """scikit-learn's monotonic_cst list in FEATURE_NAMES order (0 = unconstrained); None when no constraint is set."""
+    constraints = config.MONOTONIC_CONSTRAINTS if constraints is None else constraints
+    if not constraints:
+        return None
+    unknown = set(constraints) - set(config.FEATURE_NAMES)
+    if unknown:
+        raise ValueError(f"MONOTONIC_CONSTRAINTS names unknown features: {sorted(unknown)}")
+    if any(v not in (-1, 1) for v in constraints.values()):
+        raise ValueError("monotonic constraints must be -1 or +1")
+    return [constraints.get(name, 0) for name in config.FEATURE_NAMES]
+
+
+RF_PARAMS = dict(
+    n_estimators=300, min_samples_leaf=10, max_features=0.6, n_jobs=-1, random_state=config.SEED,
+    monotonic_cst=monotonic_cst(),
+)
 
 
 def _write_json(name: str, payload: object, **kwargs) -> None:
@@ -54,6 +70,10 @@ def main() -> None:
     response = evaluate.price_response_report(model, table, config.FEATURE_NAMES, (table["period"] >= extras["cutoff"]).to_numpy())
     print(f"  price response (+/-10% band): optimum on upper edge for {response['optimum_at_upper_edge_pct']:.0f}% of products, "
           f"interior {response['optimum_interior_pct']:.0f}%; elasticity<0 for {response['negative_elasticity_pct']:.0f}%")
+
+    measured = elasticity.estimate(panel, extras["cutoff"])
+    print(f"  measured elasticity: overall {measured['overall']:.2f} (se {measured['overall_se']:.2f}, {measured['rows']} product-months); "
+          f"on the test months {measured['test_months']:.2f}; {len(measured['by_category'])} categories")
 
     joblib.dump(model, config.MODELS_DIR / "random_forest_demand_model.pkl")
 
@@ -104,7 +124,9 @@ def main() -> None:
         "seasonality_by_month": {str(k): v for k, v in extras["seasonality_by_month"].items()},
         "metrics": metrics,
         "price_response": response,
+        "price_elasticity": measured,
         "history_months": config.HISTORY_MONTHS,
+        "monotonic_constraints": config.MONOTONIC_CONSTRAINTS,
         "hyperparameters": RF_PARAMS,
         "versions": {"python": platform.python_version(), "scikit_learn": sklearn.__version__},
         "feature_importances": dict(zip(config.FEATURE_NAMES, model.feature_importances_.tolist())),

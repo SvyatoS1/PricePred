@@ -86,6 +86,21 @@ public partial class DashboardPageTests(DatabaseFixture db) : IAsyncLifetime
         return await client.PostAsync("/login", new FormUrlEncodedContent(form));
     }
 
+    // ---------------------------------------------------------------- account lockout
+    [RequiresDockerFact]
+    public async Task TooManyWrongPasswords_TheLoginPageSaysTheAccountIsLockedAndUntilWhen_EvenForTheRightPassword()
+    {
+        using var client = NewClient();
+        for (var i = 0; i < 5; i++) await LoginAsync(client, Email, "wrong");
+
+        var response = await LoginAsync(client, Email, Password);
+        var html = await response.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);   // the form again, no sign-in cookie
+        Assert.Contains("Забагато невдалих спроб входу. Спробуйте знову після", html);
+        Assert.DoesNotContain("pricepred.auth=", string.Join(";", response.Headers.TryGetValues("Set-Cookie", out var c) ? c : Array.Empty<string>()));
+    }
+
     // ---------------------------------------------------------------- redirects & static assets
     [RequiresDockerFact]
     public async Task AnonymousVisitors_AreSentToTheLoginPage_RememberingWhereTheyWereGoing()

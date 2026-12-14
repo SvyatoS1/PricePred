@@ -26,10 +26,10 @@ internal static class Fixtures
         feasible ? new FeasibleBounds(90m, 110m, true, 70.59m, 90m, 110m) : new FeasibleBounds(111.77m, 111.77m, false, 111.76m, 90m, 110m));
 
     public static RecommendationView Recommendation(Guid productId, decimal price = 108m, bool binding = true,
-        RecommendationStatus status = RecommendationStatus.PendingReview, string? reason = null) =>
+        RecommendationStatus status = RecommendationStatus.PendingReview, string? reason = null, decimal? basePrice = 100m) =>
         new(new PriceRecommendation
         {
-            Id = Guid.NewGuid(), ProductId = productId, RecommendedPrice = price, PredictedDemand = 4.2f, ElasticityCoefficient = -1.25m,
+            Id = Guid.NewGuid(), ProductId = productId, BasePrice = basePrice, RecommendedPrice = price, PredictedDemand = 4.2f, ElasticityCoefficient = -1.25m,
             Status = status, GuardrailReason = reason, ModelVersion = "rf-v2-x", CreatedAt = DateTime.UtcNow,
         }, ExplanationView.Parse(
             "{\"shap\":{\"stock_level\":-2.5,\"seasonality\":0.7},\"constraint\":{\"isBinding\":" + (binding ? "true" : "false") +
@@ -92,6 +92,28 @@ public class RecommendationDetailTests : BunitContext
         _rec = Fixtures.Recommendation(_product.Id, binding: false);
 
         Assert.DoesNotContain("політика зміни цін", Detail().Markup);
+    }
+
+    [Fact]
+    public void WhenThePriceMovedSinceTheCalculation_TheManagerIsToldBothPrices()
+    {
+        _rec = Fixtures.Recommendation(_product.Id, basePrice: 92m);   // the product is at 100 now
+
+        var notice = Detail().Find("p.banner.info").TextContent;
+
+        Assert.Contains("Ціну товару змінено після розрахунку", notice);
+        Assert.Contains("92,00", notice);
+        Assert.Contains("100,00", notice);
+    }
+
+    [Theory]
+    [InlineData(100.0)]   // unchanged
+    [InlineData(null)]    // recommendation created before BasePrice existed
+    public void WhenThePriceDidNotMove_NoPriceChangedNoticeIsShown(double? basePrice)
+    {
+        _rec = Fixtures.Recommendation(_product.Id, basePrice: (decimal?)basePrice);
+
+        Assert.DoesNotContain("Ціну товару змінено після розрахунку", Detail().Markup);
     }
 
     [Fact]
@@ -534,7 +556,7 @@ public class ProductHistoryPageTests : BunitContext
         });
         _dashboard.GetRecommendationHistoryAsync(_product.Id, Arg.Any<CancellationToken>()).Returns(new[]
         {
-            new PriceRecommendation { Id = Guid.NewGuid(), RecommendedPrice = 108m, DecidedPrice = 108m, Status = RecommendationStatus.Confirmed, CreatedAt = DateTime.UtcNow, DecidedAt = DateTime.UtcNow },
+            new PriceRecommendation { Id = Guid.NewGuid(), BasePrice = 100m, RecommendedPrice = 108m, DecidedPrice = 108m, Status = RecommendationStatus.Confirmed, CreatedAt = DateTime.UtcNow, DecidedAt = DateTime.UtcNow },
             new PriceRecommendation { Id = Guid.NewGuid(), RecommendedPrice = 104m, Status = RecommendationStatus.Superseded, CreatedAt = DateTime.UtcNow.AddHours(-3), DecidedAt = DateTime.UtcNow.AddHours(-2), ConstraintBound = PriceBound.Upper },
         });
     }
@@ -559,11 +581,15 @@ public class ProductHistoryPageTests : BunitContext
     }
 
     [Fact]
-    public void ShowsEveryRecommendationIncludingSupersededOnes_WithTheAppliedPrice()
+    public void ShowsEveryRecommendationIncludingSupersededOnes_WithTheAppliedPriceAndTheBasePrice()
     {
-        var rows = Page().FindAll("section[aria-labelledby=recs-title] tbody tr");
+        var cut = Page();
+        var rows = cut.FindAll("section[aria-labelledby=recs-title] tbody tr");
 
         Assert.Equal(2, rows.Count);
+        Assert.Contains("Базова ціна", cut.Find("section[aria-labelledby=recs-title] thead").TextContent);
+        Assert.Contains("100,00", rows[0].TextContent);   // base price of the first recommendation
+        Assert.Contains("—", rows[1].TextContent);        // the second one predates BasePrice
         Assert.Contains("Підтверджено", rows[0].TextContent);
         Assert.Contains("108,00", rows[0].TextContent);
         Assert.Contains("Замінено новою", rows[1].TextContent);

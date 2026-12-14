@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using PricePred.Application.Common.Interfaces;
 using PricePred.Domain.Enums;
 using PricePred.Infrastructure.Identity;
 using PricePred.Infrastructure.Seeding;
@@ -22,10 +23,10 @@ public class DevUserSeederTests(DatabaseFixture db)
         Assert.Equal(new[] { UserRole.Administrator, UserRole.PricingManager }, users.Select(u => u.Role));
         Assert.All(users, u => Assert.DoesNotContain("S3cret", u.PasswordHash)); // never stored in clear text
 
-        var authenticator = new UserAuthenticator(ctx);
-        Assert.NotNull(await authenticator.ValidateCredentialsAsync("manager@pricepred.local", "S3cret-test-password!"));
-        Assert.Null(await authenticator.ValidateCredentialsAsync("manager@pricepred.local", "another-password")); // second call changed nothing
-        Assert.Null(await authenticator.ValidateCredentialsAsync("nobody@pricepred.local", "S3cret-test-password!"));
-        Assert.Null(await authenticator.ValidateCredentialsAsync("", ""));
+        var authenticator = new UserAuthenticator(ctx, new LoginLockoutOptions(), TimeProvider.System);
+        Assert.Equal(LoginOutcome.Succeeded, (await authenticator.ValidateCredentialsAsync("manager@pricepred.local", "S3cret-test-password!")).Outcome);
+        Assert.Equal(LoginOutcome.InvalidCredentials, (await authenticator.ValidateCredentialsAsync("manager@pricepred.local", "another-password")).Outcome); // second call changed nothing
+        Assert.Equal(LoginOutcome.InvalidCredentials, (await authenticator.ValidateCredentialsAsync("nobody@pricepred.local", "S3cret-test-password!")).Outcome);
+        Assert.Equal(LoginOutcome.InvalidCredentials, (await authenticator.ValidateCredentialsAsync("", "")).Outcome);
     }
 }

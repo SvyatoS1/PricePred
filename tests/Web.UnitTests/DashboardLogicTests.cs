@@ -98,6 +98,14 @@ public class ExplanationViewTests
     }
 
     [Fact]
+    public void Parse_EmergencyDeficit_IsRead()
+    {
+        var view = ExplanationView.Parse("""{"constraint":{"isBinding":true,"bound":"upper","lowerBound":80,"upperBound":120,"isFeasible":true,"emergencyDeficit":true}}""");
+
+        Assert.True(view.Constraint!.EmergencyDeficit);
+    }
+
+    [Fact]
     public void Parse_InteriorOptimum_IsNotBinding()
     {
         var view = ExplanationView.Parse("""{"constraint":{"isBinding":false,"bound":null,"lowerBound":90,"upperBound":110,"isFeasible":true}}""");
@@ -177,7 +185,8 @@ public class UkTests
     public void EveryStatusAndSourceHasAUkrainianLabel()
     {
         foreach (var s in Enum.GetValues<RecommendationStatus>()) Assert.DoesNotContain(s.ToString(), Uk.Status(s));
-        foreach (var s in Enum.GetValues<AuditSource>()) Assert.DoesNotContain(s.ToString(), Uk.Source(s));
+        foreach (var s in Enum.GetValues<AuditSource>().Where(s => s != AuditSource.Dynamics)) Assert.DoesNotContain(s.ToString(), Uk.Source(s));
+        Assert.Equal("ERP", Uk.Source(AuditSource.Dynamics));
     }
 
     [Fact]

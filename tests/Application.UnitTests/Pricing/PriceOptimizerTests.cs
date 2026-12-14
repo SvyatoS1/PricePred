@@ -8,6 +8,7 @@ namespace PricePred.Application.UnitTests.Pricing;
 
 public class PriceOptimizerTests
 {
+    private const decimal NoVolumeLimit = 1m;
     private static readonly float[] BaseFeatures = { 0f, 9.5f, 1.1f, 40f, 3f };
 
     /// <summary>Wide rules by default (no margin floor, +/-50% band) so tests control the corridor explicitly.</summary>
@@ -18,133 +19,90 @@ public class PriceOptimizerTests
         MinMarginThreshold = minMargin, MaxPriceChangePercent = maxChange,
     };
 
-    /// <summary>Linear demand d(p) = 200 - 10p; profit (p-5)(200-10p) peaks at 12.5.</summary>
-    private static IDemandForecastService LinearDemand(List<float>? seenPrices = null)
+    private static IDemandForecastService Forecast(float demand = 100f)
     {
         var service = Substitute.For<IDemandForecastService>();
-        service.PredictDemand(Arg.Any<float[]>()).Returns(call =>
-        {
-            var price = call.Arg<float[]>()[0];
-            if (seenPrices is not null) lock (seenPrices) seenPrices.Add(price);
-            return 200f - 10f * price;
-        });
+        service.PredictDemand(Arg.Any<float[]>()).Returns(demand);
         return service;
     }
 
-    private static List<(decimal Price, float Demand)> Curve(params (decimal, float)[] points) => points.ToList();
+    private static PriceRecommendation Optimize(Product product, double elasticity, decimal limit = NoVolumeLimit, decimal step = 1m, float demand = 100f) =>
+        new PriceOptimizer(step, limit).OptimizePrice(product, BaseFeatures, Forecast(demand), elasticity);
 
-    // ---- CalculateElasticity: known input/output pairs ----
-
-    [Fact]
-    public void CalculateElasticity_StandardCase_ReturnsPercentDemandChangeOverPercentPriceChange()
-    {
-        var e = new PriceOptimizer(1m).CalculateElasticity(Curve((10m, 100f), (11m, 90f)), currentPrice: 10m);
-
-        Assert.Equal(-1.0m, e); // -10% demand for +10% price
-    }
+    // ---- the search: profit along the measured elasticity ----
 
     [Fact]
-    public void CalculateElasticity_ElasticDemand_ReturnsMagnitudeAboveOne()
+    public void OptimizePrice_PicksTheProfitMaximizingGridPoint()
     {
-        var e = new PriceOptimizer(1m).CalculateElasticity(Curve((10m, 100f), (11m, 70f)), currentPrice: 10m);
-
-        Assert.Equal(-3.0m, e, precision: 6);
-    }
-
-    [Fact]
-    public void CalculateElasticity_UsesTheActualGapToTheNextPoint_NotTheNominalStep()
-    {
-        // grid points need not be a full step apart (the corridor's upper bound is appended): 10 -> 10.5 is +5%
-        var e = new PriceOptimizer(1m).CalculateElasticity(Curve((10m, 100f), (10.5m, 95f)), currentPrice: 10m);
-
-        Assert.Equal(-1.0m, e, precision: 6);
-    }
-
-    [Fact]
-    public void CalculateElasticity_CurrentPriceBetweenGridPoints_UsesNearestPoint()
-    {
-        var e = new PriceOptimizer(1m).CalculateElasticity(Curve((10m, 100f), (11m, 90f), (12m, 50f)), currentPrice: 10.4m);
-
-        Assert.Equal(-1.0m, e);
-    }
-
-    [Fact]
-    public void CalculateElasticity_CurrentPriceAtLastGridPoint_ReturnsZero()
-    {
-        Assert.Equal(0m, new PriceOptimizer(1m).CalculateElasticity(Curve((10m, 100f), (11m, 90f)), currentPrice: 11m));
-    }
-
-    [Fact]
-    public void CalculateElasticity_BaseDemandZero_ReturnsZeroInsteadOfDividingByZero()
-    {
-        Assert.Equal(0m, new PriceOptimizer(1m).CalculateElasticity(Curve((10m, 0f), (11m, 5f)), currentPrice: 10m));
-    }
-
-    [Fact]
-    public void CalculateElasticity_EmptyCurve_ReturnsZero()
-    {
-        Assert.Equal(0m, new PriceOptimizer(1m).CalculateElasticity(Curve(), currentPrice: 10m));
-    }
-
-    // ---- OptimizePrice: search happens INSIDE the feasible bounds ----
-
-    [Fact]
-    public void OptimizePrice_LinearDemand_PicksProfitMaximizingGridPoint()
-    {
-        // bounds [5, 15]; profit(12) = profit(13) = 560 -> first wins
-        var rec = new PriceOptimizer(1m).OptimizePrice(Product(), BaseFeatures, LinearDemand());
+        // constant elasticity: the best price is cost * e / (e + 1) = 6 * 2 = 12
+        var rec = Optimize(Product(current: 10m, cost: 6m), elasticity: -2);
 
         Assert.Equal(12m, rec.RecommendedPrice);
-        Assert.Equal(80f, rec.PredictedDemand);
     }
 
     [Fact]
-    public void OptimizePrice_EvaluatesExactlyThePointsInsideTheFeasibleBounds()
+    public void OptimizePrice_DemandFollowsTheElasticityFromTheForecastAtTheCurrentPrice()
     {
-        var seen = new List<float>();
+        var rec = Optimize(Product(current: 10m, cost: 6m), elasticity: -2, demand: 100f);
 
-        new PriceOptimizer(1m).OptimizePrice(Product(), BaseFeatures, LinearDemand(seen));
+        Assert.Equal(100f * MathF.Pow(10f / 12f, 2f), rec.PredictedDemand, precision: 3); // the demand belongs to the recommended price
+    }
 
-        Assert.Equal(Enumerable.Range(5, 11).Select(p => (float)p), seen.Order()); // 5..15, NOT 5..20
+    [Theory]
+    [InlineData(0.5f)]
+    [InlineData(1000f)]
+    [InlineData(0f)]
+    public void OptimizePrice_TheForecastScalesVolume_ButDoesNotDecideThePrice(float forecast)
+    {
+        var rec = Optimize(Product(current: 10m, cost: 6m), elasticity: -2, demand: forecast);
+
+        Assert.Equal(12m, rec.RecommendedPrice);
     }
 
     [Fact]
-    public void OptimizePrice_NeverEvaluatesOutsideTheBounds_EvenWhenTheCorridorIsWider()
+    public void OptimizePrice_ZeroForecast_ExpectsZeroDemand()
     {
-        var seen = new List<float>();
-        var product = Product(current: 100m, min: 50m, max: 200m, cost: 40m, maxChange: 0.1m);
-
-        new PriceOptimizer(1m).OptimizePrice(product, BaseFeatures, LinearDemand(seen));
-
-        Assert.All(seen, p => Assert.InRange(p, 90f, 110f));
+        Assert.Equal(0f, Optimize(Product(), elasticity: -2, demand: 0f).PredictedDemand);
     }
 
     [Fact]
-    public void OptimizePrice_UpperBoundIsAlwaysOnTheGrid_EvenWhenNotAMultipleOfTheStep()
+    public void OptimizePrice_AsksTheForestOnce_AtTheCurrentPrice_WithoutTouchingTheInput()
     {
-        var seen = new List<float>();
+        var seen = new List<float[]>();
+        var service = Substitute.For<IDemandForecastService>();
+        service.PredictDemand(Arg.Any<float[]>()).Returns(call => { seen.Add((float[])call.Arg<float[]>().Clone()); return 50f; });
+        var baseline = (float[])BaseFeatures.Clone();
 
-        new PriceOptimizer(0.7m).OptimizePrice(Product(current: 10m, maxChange: 0.1m, minMargin: 0m), BaseFeatures, LinearDemand(seen));
+        new PriceOptimizer(1m).OptimizePrice(Product(current: 12m), BaseFeatures, service, -2);
 
-        Assert.Contains(9f, seen);   // lower bound
-        Assert.Contains(11f, seen);  // upper bound, 9 + k*0.7 never lands on it
-        Assert.Contains(10f, seen);  // current price
+        Assert.Equal(baseline, BaseFeatures);
+        var call = Assert.Single(seen);
+        Assert.Equal(12f, call[FeatureVector.PriceIndex]);
+        Assert.Equal(baseline.Skip(1), call.Skip(1));
     }
 
     [Fact]
-    public void OptimizePrice_InteriorOptimum_IsNotConstraintBinding()
+    public void OptimizePrice_RecordsTheMeasuredElasticity()
     {
-        var rec = new PriceOptimizer(1m).OptimizePrice(Product(), BaseFeatures, LinearDemand());
+        Assert.Equal(-1.46m, Optimize(Product(), elasticity: -1.46).ElasticityCoefficient);
+    }
 
-        Assert.False(rec.IsConstraintBinding);
+    [Fact]
+    public void OptimizePrice_CurrentPriceOffTheStepGrid_IsStillACandidate()
+    {
+        // the best price is exactly the current 10.00, and 5.00 + k * 0.7 never lands on it
+        var rec = Optimize(Product(current: 10m, cost: 5m), elasticity: -2, step: 0.7m);
+
+        Assert.Equal(10m, rec.RecommendedPrice);
         Assert.Null(rec.ConstraintBound);
     }
 
+    // ---- the corridor ----
+
     [Fact]
-    public void OptimizePrice_ModelWantsMoreThanTheChangeCapAllows_FlagsUpperBoundBinding()
+    public void OptimizePrice_InsensitiveDemand_StopsAtTheChangeCap_AndSaysSo()
     {
-        // unconstrained optimum 12.5, but +10% from 10 caps the search at 11
-        var rec = new PriceOptimizer(1m).OptimizePrice(Product(current: 10m, maxChange: 0.1m), BaseFeatures, LinearDemand());
+        var rec = Optimize(Product(current: 10m, maxChange: 0.1m), elasticity: -0.5);
 
         Assert.Equal(11m, rec.RecommendedPrice);
         Assert.True(rec.IsConstraintBinding);
@@ -152,110 +110,141 @@ public class PriceOptimizerTests
     }
 
     [Fact]
-    public void OptimizePrice_ModelWantsLessThanTheFloorAllows_FlagsLowerBoundBinding()
+    public void OptimizePrice_UpperBoundIsAlwaysOnTheGrid_EvenWhenNotAMultipleOfTheStep()
     {
-        // d = 1e4 / p^3 -> profit (p-5)*d peaks at 7.5, below the band [9, 11]
-        var service = Substitute.For<IDemandForecastService>();
-        service.PredictDemand(Arg.Any<float[]>()).Returns(call => 10_000f / MathF.Pow(call.Arg<float[]>()[0], 3));
+        var rec = Optimize(Product(current: 10m, maxChange: 0.1m), elasticity: -0.5, step: 0.7m);
 
-        var rec = new PriceOptimizer(1m).OptimizePrice(Product(current: 10m, maxChange: 0.1m), BaseFeatures, service);
+        Assert.Equal(11m, rec.RecommendedPrice);    // 9 + k * 0.7 never lands on it
+    }
+
+    [Fact]
+    public void OptimizePrice_VerySensitiveDemand_StopsAtTheLowerEdge_AndSaysSo()
+    {
+        // the best price is 5 * 5/4 = 6.25, below the band [9, 11]
+        var rec = Optimize(Product(current: 10m, cost: 5m, maxChange: 0.1m), elasticity: -5);
 
         Assert.Equal(9m, rec.RecommendedPrice);
         Assert.Equal(PriceBound.Lower, rec.ConstraintBound);
-        Assert.True(rec.IsConstraintBinding);
     }
 
     [Fact]
     public void OptimizePrice_ProductCorridorIsTheBindingRule_AlsoCountsAsBinding()
     {
-        var rec = new PriceOptimizer(1m).OptimizePrice(Product(current: 10m, max: 12m, maxChange: 0.5m), BaseFeatures, LinearDemand());
+        var rec = Optimize(Product(current: 10m, max: 12m, maxChange: 0.5m), elasticity: -0.5);
 
-        Assert.Equal(12m, rec.RecommendedPrice); // optimum 12.5 > MaxPrice 12 (the change cap would allow 15)
+        Assert.Equal(12m, rec.RecommendedPrice); // the change cap alone would allow 15
         Assert.Equal(PriceBound.Upper, rec.ConstraintBound);
     }
 
     [Fact]
-    public void OptimizePrice_InfeasibleRules_EvaluatesOnlyTheFallbackAndFlagsConflictAsBinding()
+    public void OptimizePrice_InfeasibleRules_TakesTheFallbackAndFlagsTheConflict()
     {
-        var seen = new List<float>();
         // margin floor 95 / 0.85 = 111.77 cannot be met within +10% of 100
-        var product = Product(current: 100m, min: 80m, max: 130m, cost: 95m, maxChange: 0.1m, minMargin: 0.15m);
-
-        var rec = new PriceOptimizer(1m).OptimizePrice(product, BaseFeatures, LinearDemand(seen));
+        var rec = Optimize(Product(current: 100m, min: 80m, max: 130m, cost: 95m, maxChange: 0.1m, minMargin: 0.15m), elasticity: -1);
 
         Assert.Equal(111.77m, rec.RecommendedPrice);
-        Assert.True(rec.IsConstraintBinding);
         Assert.Equal(PriceBound.Lower, rec.ConstraintBound);
-        Assert.All(seen, p => Assert.Equal(111.77f, p));
+    }
+
+    // ---- the volume limit ----
+
+    [Fact]
+    public void OptimizePrice_VolumeLimit_StopsTheRaiseWhereExpectedUnitsWouldFallTooFar()
+    {
+        // e = -1: 100 * 0.95^(1/-1) = 105.263..., rounded down to the cent; the corridor alone would allow 110
+        var rec = Optimize(Product(current: 100m, min: 50m, max: 200m, cost: 50m, maxChange: 0.1m), elasticity: -1, limit: 0.05m);
+
+        Assert.Equal(105.26m, rec.RecommendedPrice);
+        Assert.Equal(PriceBound.VolumeCap, rec.ConstraintBound);
+        Assert.True(rec.IsConstraintBinding);
+    }
+
+    [Theory]
+    [InlineData(-0.66)]
+    [InlineData(-1.0)]
+    [InlineData(-1.46)]
+    [InlineData(-2.9)]
+    public void OptimizePrice_ExpectedUnitsNeverFallByMoreThanTheLimit(double elasticity)
+    {
+        var rec = Optimize(Product(current: 100m, min: 50m, max: 200m, cost: 80m, maxChange: 0.1m), elasticity, limit: 0.05m, demand: 100f);
+
+        Assert.True(rec.RecommendedPrice > 100m);
+        Assert.InRange(rec.PredictedDemand, 95f, 100f);
     }
 
     [Fact]
-    public void OptimizePrice_ComputesElasticityAtTheCurrentPrice()
+    public void OptimizePrice_MoreSensitiveCategory_GetsASmallerRaise()
     {
-        // d(10) = 100, next grid point 11 -> d = 90 -> -1.0
-        var rec = new PriceOptimizer(1m).OptimizePrice(Product(current: 10m), BaseFeatures, LinearDemand());
+        Product Same() => Product(current: 100m, min: 50m, max: 200m, cost: 80m, maxChange: 0.1m);
 
-        Assert.Equal(-1.0m, rec.ElasticityCoefficient, precision: 6);
+        var sensitive = Optimize(Same(), elasticity: -1.46, limit: 0.05m);
+        var calmer = Optimize(Same(), elasticity: -0.72, limit: 0.05m);
+
+        Assert.Equal(103.57m, sensitive.RecommendedPrice);
+        Assert.Equal(107.38m, calmer.RecommendedPrice);
     }
 
     [Fact]
-    public void OptimizePrice_CurrentPriceOffTheStepGrid_IsStillMeasuredExactly()
+    public void OptimizePrice_LimitWiderThanTheCorridor_TheCorridorIsWhatBinds()
     {
-        // grid from lower 5.00 in steps of 0.7 never hits 10.00; the current price is added explicitly
-        var seen = new List<float>();
+        // e = -0.39 would allow +14%
+        var rec = Optimize(Product(current: 100m, min: 50m, max: 200m, cost: 50m, maxChange: 0.1m), elasticity: -0.39, limit: 0.05m);
 
-        new PriceOptimizer(0.7m).OptimizePrice(Product(current: 10m), BaseFeatures, LinearDemand(seen));
-
-        Assert.Contains(10f, seen);
-    }
-
-    [Fact]
-    public void OptimizePrice_ReturnsPendingReviewRecommendationForProduct()
-    {
-        var product = Product();
-        var rec = new PriceOptimizer(1m).OptimizePrice(product, BaseFeatures, LinearDemand());
-
-        Assert.Equal(product.Id, rec.ProductId);
-        Assert.Equal(RecommendationStatus.PendingReview, rec.Status);
-    }
-
-    [Fact]
-    public void OptimizePrice_ReplacesOnlyThePriceFeature_AndDoesNotMutateBaseFeatures()
-    {
-        var seen = new List<float[]>();
-        var service = Substitute.For<IDemandForecastService>();
-        service.PredictDemand(Arg.Any<float[]>()).Returns(call => { seen.Add((float[])call.Arg<float[]>().Clone()); return 50f; });
-        var baseline = (float[])BaseFeatures.Clone();
-
-        new PriceOptimizer(5m).OptimizePrice(Product(min: 5m, max: 15m, maxChange: 0.5m), BaseFeatures, service);
-
-        Assert.Equal(baseline, BaseFeatures);
-        Assert.Equal(new[] { 5f, 10f, 15f }, seen.Select(f => f[0]));
-        Assert.All(seen, f => Assert.Equal(baseline.Skip(1), f.Skip(1)));
-    }
-
-    [Fact]
-    public void OptimizePrice_ConstantDemand_PicksTheUpperBound()
-    {
-        var service = Substitute.For<IDemandForecastService>();
-        service.PredictDemand(Arg.Any<float[]>()).Returns(30f);
-
-        var rec = new PriceOptimizer(1m).OptimizePrice(Product(), BaseFeatures, service);
-
-        Assert.Equal(15m, rec.RecommendedPrice);
+        Assert.Equal(110m, rec.RecommendedPrice);
         Assert.Equal(PriceBound.Upper, rec.ConstraintBound);
     }
 
     [Fact]
-    public void OptimizePrice_ZeroDemandEverywhere_FallsBackToTheLowerBound()
+    public void OptimizePrice_ProfitPeaksBelowTheLimit_NothingBinds()
     {
-        var service = Substitute.For<IDemandForecastService>();
-        service.PredictDemand(Arg.Any<float[]>()).Returns(0f);
+        // the best price is 6 * 2 = 12, the current price; the limit would allow 12.31
+        var rec = Optimize(Product(current: 12m, cost: 6m), elasticity: -2, limit: 0.05m);
 
-        var rec = new PriceOptimizer(1m).OptimizePrice(Product(), BaseFeatures, service);
+        Assert.Equal(12m, rec.RecommendedPrice);
+        Assert.Null(rec.ConstraintBound);
+        Assert.False(rec.IsConstraintBinding);
+    }
 
-        Assert.Equal(5m, rec.RecommendedPrice);
-        Assert.Equal(0m, rec.ElasticityCoefficient);
+    [Fact]
+    public void OptimizePrice_ALowerPriceIsNotHeldBackByTheLimit()
+    {
+        var rec = Optimize(Product(current: 10m, cost: 5m, maxChange: 0.1m), elasticity: -5, limit: 0.05m);
+
+        Assert.Equal(9m, rec.RecommendedPrice);
+        Assert.Equal(PriceBound.Lower, rec.ConstraintBound);
+    }
+
+    [Fact]
+    public void OptimizePrice_TheMarginFloorWinsOverTheLimit()
+    {
+        // the current 10 is under the margin floor 10 / 0.85 = 11.77: reaching it costs more volume than the limit allows
+        var rec = Optimize(Product(current: 10m, min: 5m, max: 20m, cost: 10m, maxChange: 0.5m, minMargin: 0.15m), elasticity: -1, limit: 0.05m);
+
+        Assert.Equal(11.77m, rec.RecommendedPrice);
+        Assert.Equal(PriceBound.Lower, rec.ConstraintBound);
+    }
+
+    [Fact]
+    public void OptimizePrice_LimitOfOne_SwitchesItOff()
+    {
+        var rec = Optimize(Product(current: 100m, min: 50m, max: 200m, cost: 50m, maxChange: 0.1m), elasticity: -1, limit: 1m);
+
+        Assert.Equal(110m, rec.RecommendedPrice);
+        Assert.Equal(PriceBound.Upper, rec.ConstraintBound);
+    }
+
+    // ---- the record, and invalid input ----
+
+    [Fact]
+    public void OptimizePrice_ReturnsPendingReviewRecommendationForProduct_FromTheCurrentPrice()
+    {
+        var product = Product(current: 10m);
+
+        var rec = Optimize(product, elasticity: -2);
+
+        Assert.Equal(product.Id, rec.ProductId);
+        Assert.Equal(10m, rec.BasePrice);
+        Assert.Equal(RecommendationStatus.PendingReview, rec.Status);
     }
 
     [Fact]
@@ -264,7 +253,21 @@ public class PriceOptimizerTests
         var service = Substitute.For<IDemandForecastService>();
         service.PredictDemand(Arg.Any<float[]>()).Returns(_ => throw new InvalidOperationException("onnx failure"));
 
-        Assert.Throws<InvalidOperationException>(() => new PriceOptimizer(1m).OptimizePrice(Product(), BaseFeatures, service));
+        Assert.Throws<InvalidOperationException>(() => new PriceOptimizer(1m).OptimizePrice(Product(), BaseFeatures, service, -1));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(0.5)]
+    public void OptimizePrice_NonNegativeElasticity_Throws(double elasticity)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => Optimize(Product(), elasticity));
+    }
+
+    [Fact]
+    public void OptimizePrice_EmptyFeatureVector_Throws()
+    {
+        Assert.Throws<ArgumentException>(() => new PriceOptimizer(1m).OptimizePrice(Product(), Array.Empty<float>(), Forecast(), -1));
     }
 
     [Theory]
@@ -275,9 +278,39 @@ public class PriceOptimizerTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new PriceOptimizer((decimal)step));
     }
 
-    [Fact]
-    public void OptimizePrice_EmptyFeatureVector_Throws()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-0.05)]
+    [InlineData(1.5)]
+    public void Constructor_VolumeLimitOutsideZeroToOne_Throws(double limit)
     {
-        Assert.Throws<ArgumentException>(() => new PriceOptimizer(1m).OptimizePrice(Product(), Array.Empty<float>(), LinearDemand()));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PriceOptimizer(1m, (decimal)limit));
+    }
+
+    [Fact]
+    public void DemandAt_CurrentPrice_IsTheForecastItself()
+    {
+        Assert.Equal(42f, PriceOptimizer.DemandAt(42f, 10m, 10m, -1.5));
+    }
+
+    // ---- the table of measured values ----
+
+    [Fact]
+    public void CategoryElasticities_UnknownCategory_UsesTheOverallValue()
+    {
+        var table = new CategoryElasticities(-0.96, new Dictionary<string, double> { ["toys"] = -1.2 });
+
+        Assert.Equal(-1.2, table.For("toys"));
+        Assert.Equal(-0.96, table.For("never_seen"));
+    }
+
+    [Theory]
+    [InlineData(0d)]
+    [InlineData(0.3d)]
+    [InlineData(double.NaN)]
+    public void CategoryElasticities_ValueThatIsNotNegative_FailsAtLoad(double bad)
+    {
+        Assert.Throws<InvalidOperationException>(() => new CategoryElasticities(bad, new Dictionary<string, double>()));
+        Assert.Throws<InvalidOperationException>(() => new CategoryElasticities(-1, new Dictionary<string, double> { ["toys"] = bad }));
     }
 }

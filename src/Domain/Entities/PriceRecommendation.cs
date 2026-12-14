@@ -6,6 +6,14 @@ public class PriceRecommendation
 {
     public Guid Id { get; set; }
     public Guid ProductId { get; set; }
+    /// <summary>
+    /// The product's price at the moment this recommendation was calculated (the "previous price" its bounds and elasticity
+    /// are based on). Kept for audit and explanation only: when the recommendation is decided, the rules are validated
+    /// against the product's CURRENT price, which may have moved since (e.g. a Dynamics sync or another decision).
+    /// Null for recommendations created before this field existed.
+    /// </summary>
+    public decimal? BasePrice { get; set; }
+
     public decimal RecommendedPrice { get; set; }
     public float PredictedDemand { get; set; }
     public decimal ElasticityCoefficient { get; set; }

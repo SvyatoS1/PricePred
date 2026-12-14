@@ -16,6 +16,37 @@ public class ModelArtifactsLoaderTests
         Assert.Contains(FeatureVectorBuilder.UnknownCategory, meta.CategoryEncoding.Keys);
     }
 
+    [RequiresModelFact]
+    public void Load_EveryCategoryOfTheModelHasARealMeasuredElasticity()
+    {
+        var meta = ModelArtifactsLoader.Load(ModelFixture.ModelDirectory);
+
+        Assert.InRange(meta.Elasticities.Overall, -3d, -0.2d);
+        Assert.All(meta.CategoryEncoding.Keys, c => Assert.InRange(meta.Elasticities.For(c), -3d, -0.2d));
+    }
+
+    [Theory]
+    [InlineData("")]                                                                      // an older model has none
+    [InlineData(",\"price_elasticity\":{\"overall\":0.4,\"by_category\":{}}")]         // not a price response
+    [InlineData(",\"price_elasticity\":{\"overall\":-1.0,\"by_category\":{\"a\":0.0}}")]
+    public void Load_MissingOrNonsenseElasticity_FailsFast(string elasticity)
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            var names = string.Join(",", FeatureVector.Names.Select(n => $"\"{n}\""));
+            File.WriteAllText(Path.Combine(dir, ModelArtifactsLoader.MetaFileName),
+                $$"""{"model_version":"rf-v3-x","feature_names":[{{names}}],"seasonality_by_month":{"1":1.0}{{elasticity}}}""");
+            File.WriteAllText(Path.Combine(dir, ModelArtifactsLoader.CategoryEncodingFileName), """{"unknown":0}""");
+
+            Assert.Throws<InvalidOperationException>(() => ModelArtifactsLoader.Load(dir));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
     [Fact]
     public void Load_MissingDirectory_ThrowsFileNotFound()
     {

@@ -29,14 +29,37 @@ public interface IPriceRecommendationRepository
 
     /// <summary>
     /// Atomically records a manager's decision: marks the recommendation Confirmed or ManuallyAdjusted, applies the price
-    /// to the product and appends the audit row. The status change is conditional (the recommendation must still be
-    /// awaiting review), so a concurrent recalculation that superseded it makes this return false instead of acting on a stale row.
+    /// to the product, appends the audit row and, when asked, queues the price for Dynamics 365 (superseding any older
+    /// undelivered push for the product). Nothing is written unless everything is: the recommendation must still be
+    /// awaiting review (a concurrent recalculation may have superseded it) and the product must still have the price the
+    /// guardrails were checked against (a Dynamics 365 price import may have changed it).
     /// </summary>
-    Task<bool> TryDecideAsync(DecisionRecord decision, CancellationToken ct = default);
+    Task<DecisionResult> TryDecideAsync(DecisionRecord decision, CancellationToken ct = default);
+}
+
+public enum DecisionResult
+{
+    Applied,
+
+    /// <summary>The recommendation was superseded or decided meanwhile; nothing changed.</summary>
+    NotAwaitingReview,
+
+    /// <summary>The product's price is no longer <see cref="DecisionRecord.ExpectedCurrentPrice"/>; nothing changed.</summary>
+    PriceChanged,
+
+    /// <summary>An administrator changed the product's rules after the guardrail check (<see cref="DecisionRecord.ExpectedRulesVersion"/>); nothing changed.</summary>
+    RulesChanged,
 }
 
 /// <param name="Source">Where the price came from (Model, GuardrailSystem, or Manager for a manual price); <paramref name="UserId"/> is who decided.</param>
 /// <param name="Outcome">Confirmed (the recommended price) or ManuallyAdjusted (the manager's own price).</param>
+/// <param name="ExpectedCurrentPrice">
+/// The product price the guardrails were validated against. When set, the decision is applied only if the product still has
+/// exactly this price, so a price changed in between can never let a decision slip past the guardrails.
+/// </param>
+/// <param name="PushToExternalId">When set, the new price is queued for delivery to this Dynamics 365 product.</param>
+/// <param name="ExpectedRulesVersion">The version of the rules the guardrails were validated against; same guarantee as for the price.</param>
 public sealed record DecisionRecord(
     Guid ProductId, Guid RecommendationId, Guid UserId, decimal NewPrice, AuditSource Source, string? ModelVersion,
-    DateTime DecidedAt, RecommendationStatus Outcome = RecommendationStatus.Confirmed);
+    DateTime DecidedAt, RecommendationStatus Outcome = RecommendationStatus.Confirmed,
+    decimal? ExpectedCurrentPrice = null, string? PushToExternalId = null, int? ExpectedRulesVersion = null);

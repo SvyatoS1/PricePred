@@ -17,9 +17,10 @@ public enum OverrideOutcome
     InvalidPrice,
 }
 
+/// <param name="DynamicsPushQueued">The new price was queued for delivery to Dynamics 365 (linked product, price changed).</param>
 public sealed record OverrideRecommendationResult(
     OverrideOutcome Outcome, string? Reason = null, Guid? RecommendationId = null, decimal? NewPrice = null,
-    DateTime? DecidedAt = null, decimal? LowerBound = null, decimal? UpperBound = null);
+    DateTime? DecidedAt = null, decimal? LowerBound = null, decimal? UpperBound = null, bool DynamicsPushQueued = false);
 
 /// <summary>
 /// A manager enters their own price instead of the model's. The price must pass the same guardrails as every other
@@ -27,7 +28,8 @@ public sealed record OverrideRecommendationResult(
 /// behind their back), and the server never persists a price that breaks the rules.
 /// </summary>
 public sealed class OverrideRecommendationUseCase(
-    IProductRepository products, IPriceRecommendationRepository recommendations, IPriceGuardrailService guardrails, TimeProvider time)
+    IProductRepository products, IPriceRecommendationRepository recommendations, IPriceGuardrailService guardrails, TimeProvider time,
+    IPricePushTrigger pushTrigger)
 {
     public const string BelowOrAboveRangeReason = "The price is outside the allowed range for this product.";
     public const string NotPositiveReason = "The price must be greater than zero.";
@@ -56,12 +58,24 @@ public sealed class OverrideRecommendationUseCase(
         }
 
         var decidedAt = time.GetUtcNow().UtcDateTime;
-        var applied = await recommendations.TryDecideAsync(new DecisionRecord(
+        var pushTo = ConfirmRecommendationUseCase.PushTarget(product, validated.Price);
+        var result = await recommendations.TryDecideAsync(new DecisionRecord(
             product.Id, current.Id, command.UserId, validated.Price, AuditSource.Manager, current.ModelVersion, decidedAt,
-            RecommendationStatus.ManuallyAdjusted), ct);
+            RecommendationStatus.ManuallyAdjusted, ExpectedCurrentPrice: product.CurrentPrice, PushToExternalId: pushTo,
+            ExpectedRulesVersion: product.RulesVersion), ct);
 
-        return applied
-            ? new OverrideRecommendationResult(OverrideOutcome.Applied, null, current.Id, validated.Price, decidedAt)
-            : new OverrideRecommendationResult(OverrideOutcome.Conflict, ConfirmRecommendationUseCase.SupersededReason);
+        switch (result)
+        {
+            case DecisionResult.Applied:
+                if (pushTo is not null) pushTrigger.RequestDelivery();
+                return new OverrideRecommendationResult(OverrideOutcome.Applied, null, current.Id, validated.Price, decidedAt,
+                    DynamicsPushQueued: pushTo is not null);
+            case DecisionResult.PriceChanged:
+                return new OverrideRecommendationResult(OverrideOutcome.Conflict, ConfirmRecommendationUseCase.ConcurrentPriceChangeReason);
+            case DecisionResult.RulesChanged:
+                return new OverrideRecommendationResult(OverrideOutcome.Conflict, ConfirmRecommendationUseCase.ConcurrentRulesChangeReason);
+            default:
+                return new OverrideRecommendationResult(OverrideOutcome.Conflict, ConfirmRecommendationUseCase.SupersededReason);
+        }
     }
 }
